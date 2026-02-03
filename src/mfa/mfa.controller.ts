@@ -20,7 +20,7 @@ import { DisableMfaDto } from './dto/disable-mfa.dto';
 import { GenerateBackupCodesDto } from './dto/generate-backup-codes.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
-import { MfaMethod } from '@prisma/client';
+import { MfaMethod } from '../drizzle/schema';
 import { Request } from 'express';
 
 @ApiTags('Multi-Factor Authentication')

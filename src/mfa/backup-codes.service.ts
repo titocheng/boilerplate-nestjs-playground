@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import * as crypto from 'crypto';
 import * as bcrypt from 'bcrypt';
-import { PrismaService } from '../prisma/prisma.service';
+import { DrizzleService } from '../drizzle/drizzle.service';
+import { mfaBackupCodes } from '../drizzle/schema';
+import { eq, and } from 'drizzle-orm';
 
 @Injectable()
 export class BackupCodesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private drizzle: DrizzleService) {}
 
   /**
    * Generate a single backup code (8 alphanumeric characters)
@@ -27,9 +29,9 @@ export class BackupCodesService {
    */
   async generateBackupCodes(userId: string, count: number = 10): Promise<string[]> {
     // Delete all existing backup codes for this user
-    await this.prisma.mfaBackupCode.deleteMany({
-      where: { userId },
-    });
+    await this.drizzle.db
+      .delete(mfaBackupCodes)
+      .where(eq(mfaBackupCodes.userId, userId));
 
     const codes: string[] = [];
     const codeSet = new Set<string>();
@@ -44,14 +46,13 @@ export class BackupCodesService {
     // Hash and store codes
     const hashedCodes = await Promise.all(
       codes.map(async (code) => ({
+        id: crypto.randomUUID(),
         userId,
         code: await bcrypt.hash(code, 10),
       })),
     );
 
-    await this.prisma.mfaBackupCode.createMany({
-      data: hashedCodes,
-    });
+    await this.drizzle.db.insert(mfaBackupCodes).values(hashedCodes);
 
     // Return plain text codes (only time they'll be shown)
     return codes;
@@ -61,25 +62,23 @@ export class BackupCodesService {
    * Verify a backup code and mark it as used
    */
   async verifyBackupCode(userId: string, code: string): Promise<boolean> {
-    const backupCodes = await this.prisma.mfaBackupCode.findMany({
-      where: {
-        userId,
-        used: false,
-      },
-    });
+    const backupCodes = await this.drizzle.db
+      .select()
+      .from(mfaBackupCodes)
+      .where(and(eq(mfaBackupCodes.userId, userId), eq(mfaBackupCodes.used, false)));
 
     for (const backupCode of backupCodes) {
       const isValid = await bcrypt.compare(code, backupCode.code);
       
       if (isValid) {
         // Mark as used
-        await this.prisma.mfaBackupCode.update({
-          where: { id: backupCode.id },
-          data: {
+        await this.drizzle.db
+          .update(mfaBackupCodes)
+          .set({
             used: true,
             usedAt: new Date(),
-          },
-        });
+          })
+          .where(eq(mfaBackupCodes.id, backupCode.id));
         
         return true;
       }
@@ -92,12 +91,11 @@ export class BackupCodesService {
    * Get count of remaining backup codes
    */
   async getRemainingCodesCount(userId: string): Promise<number> {
-    return await this.prisma.mfaBackupCode.count({
-      where: {
-        userId,
-        used: false,
-      },
-    });
+    const result = await this.drizzle.db
+      .select()
+      .from(mfaBackupCodes)
+      .where(and(eq(mfaBackupCodes.userId, userId), eq(mfaBackupCodes.used, false)));
+    return result.length;
   }
 
   /**
@@ -112,9 +110,9 @@ export class BackupCodesService {
    * Delete all backup codes for a user
    */
   async deleteAllBackupCodes(userId: string): Promise<void> {
-    await this.prisma.mfaBackupCode.deleteMany({
-      where: { userId },
-    });
+    await this.drizzle.db
+      .delete(mfaBackupCodes)
+      .where(eq(mfaBackupCodes.userId, userId));
   }
 }
 

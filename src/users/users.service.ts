@@ -4,9 +4,11 @@ import {
   BadRequestException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { DrizzleService } from '../drizzle/drizzle.service';
 import { MailService } from '../mail/mail.service';
 import * as bcrypt from 'bcrypt';
+import { eq, or, ilike, and, desc } from 'drizzle-orm';
+import { users, refreshTokens, mfaBackupCodes } from '../drizzle/schema';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { UpdateUserAdminDto } from './dto/update-user-admin.dto';
@@ -14,25 +16,26 @@ import { UpdateUserAdminDto } from './dto/update-user-admin.dto';
 @Injectable()
 export class UsersService {
   constructor(
-    private prisma: PrismaService,
+    private drizzle: DrizzleService,
     private mailService: MailService,
   ) {}
 
   async getProfile(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        id: true,
-        email: true,
-        firstName: true,
-        lastName: true,
-        isEmailVerified: true,
-        isActive: true,
-        role: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    });
+    const [user] = await this.drizzle.db
+      .select({
+        id: users.id,
+        email: users.email,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        isEmailVerified: users.isEmailVerified,
+        isActive: users.isActive,
+        role: users.role,
+        createdAt: users.createdAt,
+        updatedAt: users.updatedAt,
+      })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -42,19 +45,19 @@ export class UsersService {
   }
 
   async updateProfile(userId: string, updateProfileDto: UpdateProfileDto) {
-    const user = await this.prisma.user.update({
-      where: { id: userId },
-      data: updateProfileDto,
-      select: {
-        id: true,
-        email: true,
-        firstName: true,
-        lastName: true,
-        isEmailVerified: true,
-        role: true,
-        updatedAt: true,
-      },
-    });
+    const [user] = await this.drizzle.db
+      .update(users)
+      .set({ ...updateProfileDto, updatedAt: new Date() })
+      .where(eq(users.id, userId))
+      .returning({
+        id: users.id,
+        email: users.email,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        isEmailVerified: users.isEmailVerified,
+        role: users.role,
+        updatedAt: users.updatedAt,
+      });
 
     return {
       message: 'Profile updated successfully',
@@ -63,9 +66,11 @@ export class UsersService {
   }
 
   async changePassword(userId: string, changePasswordDto: ChangePasswordDto) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-    });
+    const [user] = await this.drizzle.db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -85,10 +90,10 @@ export class UsersService {
     const hashedPassword = await bcrypt.hash(changePasswordDto.newPassword, 12);
 
     // Update password
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { password: hashedPassword },
-    });
+    await this.drizzle.db
+      .update(users)
+      .set({ password: hashedPassword })
+      .where(eq(users.id, userId));
 
     // Send notification email
     await this.mailService.sendPasswordChangedNotification(user.email);
@@ -97,9 +102,11 @@ export class UsersService {
   }
 
   async deleteAccount(userId: string, password: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-    });
+    const [user] = await this.drizzle.db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -113,9 +120,9 @@ export class UsersService {
     }
 
     // Delete user (cascade will delete related records)
-    await this.prisma.user.delete({
-      where: { id: userId },
-    });
+    await this.drizzle.db
+      .delete(users)
+      .where(eq(users.id, userId));
 
     return { message: 'Account deleted successfully' };
   }
@@ -124,63 +131,71 @@ export class UsersService {
   async getAllUsers(page = 1, limit = 10, search?: string) {
     const skip = (page - 1) * limit;
 
-    const where = search
-      ? {
-          OR: [
-            { email: { contains: search, mode: 'insensitive' as const } },
-            { firstName: { contains: search, mode: 'insensitive' as const } },
-            { lastName: { contains: search, mode: 'insensitive' as const } },
-          ],
-        }
-      : {};
+    const whereCondition = search
+      ? or(
+          ilike(users.email, `%${search}%`),
+          ilike(users.firstName, `%${search}%`),
+          ilike(users.lastName, `%${search}%`),
+        )
+      : undefined;
 
-    const [users, total] = await Promise.all([
-      this.prisma.user.findMany({
-        where,
-        skip,
-        take: limit,
-        select: {
-          id: true,
-          email: true,
-          firstName: true,
-          lastName: true,
-          isEmailVerified: true,
-          isActive: true,
-          role: true,
-          createdAt: true,
-          updatedAt: true,
-        },
-        orderBy: { createdAt: 'desc' },
-      }),
-      this.prisma.user.count({ where }),
+    const [usersList, totalResult] = await Promise.all([
+      this.drizzle.db
+        .select({
+          id: users.id,
+          email: users.email,
+          firstName: users.firstName,
+          lastName: users.lastName,
+          isEmailVerified: users.isEmailVerified,
+          isActive: users.isActive,
+          role: users.role,
+          createdAt: users.createdAt,
+          updatedAt: users.updatedAt,
+        })
+        .from(users)
+        .where(whereCondition)
+        .limit(limit)
+        .offset(skip)
+        .orderBy(desc(users.createdAt)),
+      whereCondition
+        ? this.drizzle.db
+            .select()
+            .from(users)
+            .where(whereCondition)
+            .then((r) => r.length)
+        : this.drizzle.db
+            .select()
+            .from(users)
+            .then((r) => r.length),
     ]);
 
     return {
-      users,
+      users: usersList,
       pagination: {
-        total,
+        total: totalResult,
         page,
         limit,
-        totalPages: Math.ceil(total / limit),
+        totalPages: Math.ceil(totalResult / limit),
       },
     };
   }
 
   async getUserById(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        id: true,
-        email: true,
-        firstName: true,
-        lastName: true,
-        isEmailVerified: true,
-        isActive: true,
-        role: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    });
+    const [user] = await this.drizzle.db
+      .select({
+        id: users.id,
+        email: users.email,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        isEmailVerified: users.isEmailVerified,
+        isActive: users.isActive,
+        role: users.role,
+        createdAt: users.createdAt,
+        updatedAt: users.updatedAt,
+      })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -190,20 +205,20 @@ export class UsersService {
   }
 
   async updateUser(userId: string, updateUserDto: UpdateUserAdminDto) {
-    const user = await this.prisma.user.update({
-      where: { id: userId },
-      data: updateUserDto,
-      select: {
-        id: true,
-        email: true,
-        firstName: true,
-        lastName: true,
-        isEmailVerified: true,
-        isActive: true,
-        role: true,
-        updatedAt: true,
-      },
-    });
+    const [user] = await this.drizzle.db
+      .update(users)
+      .set({ ...updateUserDto, updatedAt: new Date() })
+      .where(eq(users.id, userId))
+      .returning({
+        id: users.id,
+        email: users.email,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        isEmailVerified: users.isEmailVerified,
+        isActive: users.isActive,
+        role: users.role,
+        updatedAt: users.updatedAt,
+      });
 
     return {
       message: 'User updated successfully',
@@ -212,20 +227,20 @@ export class UsersService {
   }
 
   async deactivateUser(userId: string) {
-    const user = await this.prisma.user.update({
-      where: { id: userId },
-      data: { isActive: false },
-      select: {
-        id: true,
-        email: true,
-        isActive: true,
-      },
-    });
+    const [user] = await this.drizzle.db
+      .update(users)
+      .set({ isActive: false })
+      .where(eq(users.id, userId))
+      .returning({
+        id: users.id,
+        email: users.email,
+        isActive: users.isActive,
+      });
 
     // Invalidate all refresh tokens
-    await this.prisma.refreshToken.deleteMany({
-      where: { userId },
-    });
+    await this.drizzle.db
+      .delete(refreshTokens)
+      .where(eq(refreshTokens.userId, userId));
 
     return {
       message: 'User deactivated successfully',
@@ -234,34 +249,37 @@ export class UsersService {
   }
 
   async deleteUser(userId: string) {
-    await this.prisma.user.delete({
-      where: { id: userId },
-    });
+    await this.drizzle.db
+      .delete(users)
+      .where(eq(users.id, userId));
 
     return { message: 'User deleted successfully' };
   }
 
   // Admin MFA Management
   async getUserMfaStatus(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        id: true,
-        email: true,
-        mfaEnabled: true,
-        mfaMethod: true,
-        totpVerified: true,
-        emailMfaEnabled: true,
-      },
-    });
+    const [user] = await this.drizzle.db
+      .select({
+        id: users.id,
+        email: users.email,
+        mfaEnabled: users.mfaEnabled,
+        mfaMethod: users.mfaMethod,
+        totpVerified: users.totpVerified,
+        emailMfaEnabled: users.emailMfaEnabled,
+      })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
 
     if (!user) {
       throw new NotFoundException('User not found');
     }
 
-    const backupCodesCount = await this.prisma.mfaBackupCode.count({
-      where: { userId, used: false },
-    });
+    const backupCodesResult = await this.drizzle.db
+      .select()
+      .from(mfaBackupCodes)
+      .where(and(eq(mfaBackupCodes.userId, userId), eq(mfaBackupCodes.used, false)));
+    const backupCodesCount = backupCodesResult.length;
 
     return {
       ...user,
@@ -270,10 +288,14 @@ export class UsersService {
   }
 
   async resetUserMfa(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { email: true, mfaEnabled: true },
-    });
+    const [user] = await this.drizzle.db
+      .select({
+        email: users.email,
+        mfaEnabled: users.mfaEnabled,
+      })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -284,21 +306,21 @@ export class UsersService {
     }
 
     // Disable MFA
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: {
+    await this.drizzle.db
+      .update(users)
+      .set({
         mfaEnabled: false,
         mfaMethod: 'NONE',
         totpSecret: null,
         totpVerified: false,
         emailMfaEnabled: false,
-      },
-    });
+      })
+      .where(eq(users.id, userId));
 
     // Delete backup codes
-    await this.prisma.mfaBackupCode.deleteMany({
-      where: { userId },
-    });
+    await this.drizzle.db
+      .delete(mfaBackupCodes)
+      .where(eq(mfaBackupCodes.userId, userId));
 
     // Send notification email
     await this.mailService.sendMfaResetNotification(user.email);

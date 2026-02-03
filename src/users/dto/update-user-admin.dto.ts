@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsString, IsOptional, IsBoolean, IsEnum } from 'class-validator';
-import { UserRole } from '@prisma/client';
+import { UserRole } from '../../drizzle/schema';
 
 export class UpdateUserAdminDto {
   @ApiProperty({ example: 'John', required: false })

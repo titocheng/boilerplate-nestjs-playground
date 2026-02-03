@@ -6,17 +6,19 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
-import { PrismaService } from '../prisma/prisma.service';
+import { DrizzleService } from '../drizzle/drizzle.service';
 import { MailService } from '../mail/mail.service';
 import * as bcrypt from 'bcrypt';
 import { v4 as uuidv4 } from 'uuid';
+import { eq, and } from 'drizzle-orm';
+import { users, emailVerificationTokens, refreshTokens, passwordResetTokens, mfaTokens, mfaBackupCodes } from '../drizzle/schema';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 
 @Injectable()
 export class AuthService {
   constructor(
-    private prisma: PrismaService,
+    private drizzle: DrizzleService,
     private jwtService: JwtService,
     private configService: ConfigService,
     private mailService: MailService,
@@ -26,9 +28,11 @@ export class AuthService {
     const { email, password, firstName, lastName } = registerDto;
 
     // Check if user already exists
-    const existingUser = await this.prisma.user.findUnique({
-      where: { email },
-    });
+    const [existingUser] = await this.drizzle.db
+      .select()
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1);
 
     if (existingUser) {
       throw new BadRequestException('User with this email already exists');
@@ -38,35 +42,35 @@ export class AuthService {
     const hashedPassword = await bcrypt.hash(password, 12);
 
     // Create user
-    const user = await this.prisma.user.create({
-      data: {
+    const [user] = await this.drizzle.db
+      .insert(users)
+      .values({
+        id: uuidv4(),
         email,
         password: hashedPassword,
         firstName,
         lastName,
-      },
-      select: {
-        id: true,
-        email: true,
-        firstName: true,
-        lastName: true,
-        isEmailVerified: true,
-        role: true,
-        createdAt: true,
-      },
-    });
+      })
+      .returning({
+        id: users.id,
+        email: users.email,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        isEmailVerified: users.isEmailVerified,
+        role: users.role,
+        createdAt: users.createdAt,
+      });
 
     // Create verification token
     const verificationToken = uuidv4();
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + 24); // 24 hours
 
-    await this.prisma.emailVerificationToken.create({
-      data: {
-        token: verificationToken,
-        email,
-        expiresAt,
-      },
+    await this.drizzle.db.insert(emailVerificationTokens).values({
+      id: uuidv4(),
+      token: verificationToken,
+      email,
+      expiresAt,
     });
 
     // Send verification email
@@ -82,9 +86,11 @@ export class AuthService {
     const { email, password, rememberMe } = loginDto;
 
     // Find user
-    const user = await this.prisma.user.findUnique({
-      where: { email },
-    });
+    const [user] = await this.drizzle.db
+      .select()
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1);
 
     if (!user) {
       throw new UnauthorizedException('Invalid credentials');
@@ -108,12 +114,11 @@ export class AuthService {
       const expiresAt = new Date();
       expiresAt.setMinutes(expiresAt.getMinutes() + 5);
 
-      await this.prisma.mfaToken.create({
-        data: {
-          token: mfaToken,
-          userId: user.id,
-          expiresAt,
-        },
+      await this.drizzle.db.insert(mfaTokens).values({
+        id: uuidv4(),
+        token: mfaToken,
+        userId: user.id,
+        expiresAt,
       });
 
       // Build available MFA methods (TOTP only + backup codes)
@@ -123,10 +128,12 @@ export class AuthService {
       }
       
       // Check if backup codes exist
-      const hasBackupCodes = await this.prisma.mfaBackupCode.count({
-        where: { userId: user.id, used: false },
-      });
-      if (hasBackupCodes > 0) {
+      const backupCodesResult = await this.drizzle.db
+        .select()
+        .from(mfaBackupCodes)
+        .where(and(eq(mfaBackupCodes.userId, user.id), eq(mfaBackupCodes.used, false)))
+        .limit(1);
+      if (backupCodesResult.length > 0) {
         mfaMethods.push('BACKUP');
       }
 
@@ -150,12 +157,11 @@ export class AuthService {
       refreshTokenExpiration.getDate() + (rememberMe ? 30 : 7),
     );
 
-    await this.prisma.refreshToken.create({
-      data: {
-        token: hashedRefreshToken,
-        userId: user.id,
-        expiresAt: refreshTokenExpiration,
-      },
+    await this.drizzle.db.insert(refreshTokens).values({
+      id: uuidv4(),
+      token: hashedRefreshToken,
+      userId: user.id,
+      expiresAt: refreshTokenExpiration,
     });
 
     return {
@@ -174,9 +180,11 @@ export class AuthService {
   }
 
   async completeMfaLogin(userId: string, rememberMe = false) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-    });
+    const [user] = await this.drizzle.db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
 
     if (!user) {
       throw new UnauthorizedException('User not found');
@@ -192,12 +200,11 @@ export class AuthService {
       refreshTokenExpiration.getDate() + (rememberMe ? 30 : 7),
     );
 
-    await this.prisma.refreshToken.create({
-      data: {
-        token: hashedRefreshToken,
-        userId: user.id,
-        expiresAt: refreshTokenExpiration,
-      },
+    await this.drizzle.db.insert(refreshTokens).values({
+      id: uuidv4(),
+      token: hashedRefreshToken,
+      userId: user.id,
+      expiresAt: refreshTokenExpiration,
     });
 
     return {
@@ -216,9 +223,11 @@ export class AuthService {
   }
 
   async verifyEmail(token: string) {
-    const verificationToken = await this.prisma.emailVerificationToken.findUnique({
-      where: { token },
-    });
+    const [verificationToken] = await this.drizzle.db
+      .select()
+      .from(emailVerificationTokens)
+      .where(eq(emailVerificationTokens.token, token))
+      .limit(1);
 
     console.log(verificationToken);
 
@@ -231,24 +240,26 @@ export class AuthService {
     }
 
     // Update user
-    await this.prisma.user.update({
-      where: { email: verificationToken.email },
-      data: { isEmailVerified: true },
-    });
+    await this.drizzle.db
+      .update(users)
+      .set({ isEmailVerified: true })
+      .where(eq(users.email, verificationToken.email));
 
     // Mark token as used
-    await this.prisma.emailVerificationToken.update({
-      where: { token },
-      data: { used: true },
-    });
+    await this.drizzle.db
+      .update(emailVerificationTokens)
+      .set({ used: true })
+      .where(eq(emailVerificationTokens.token, token));
 
     return { message: 'Email verified successfully' };
   }
 
   async resendVerification(email: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { email },
-    });
+    const [user] = await this.drizzle.db
+      .select()
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -259,21 +270,20 @@ export class AuthService {
     }
 
     // Delete old tokens
-    await this.prisma.emailVerificationToken.deleteMany({
-      where: { email, used: false },
-    });
+    await this.drizzle.db
+      .delete(emailVerificationTokens)
+      .where(and(eq(emailVerificationTokens.email, email), eq(emailVerificationTokens.used, false)));
 
     // Create new token
     const verificationToken = uuidv4();
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + 24);
 
-    await this.prisma.emailVerificationToken.create({
-      data: {
-        token: verificationToken,
-        email,
-        expiresAt,
-      },
+    await this.drizzle.db.insert(emailVerificationTokens).values({
+      id: uuidv4(),
+      token: verificationToken,
+      email,
+      expiresAt,
     });
 
     // Send email
@@ -283,9 +293,11 @@ export class AuthService {
   }
 
   async forgotPassword(email: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { email },
-    });
+    const [user] = await this.drizzle.db
+      .select()
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1);
 
     // Don't reveal if user exists
     if (!user) {
@@ -295,21 +307,20 @@ export class AuthService {
     }
 
     // Delete old reset tokens
-    await this.prisma.passwordResetToken.deleteMany({
-      where: { userId: user.id, used: false },
-    });
+    await this.drizzle.db
+      .delete(passwordResetTokens)
+      .where(and(eq(passwordResetTokens.userId, user.id), eq(passwordResetTokens.used, false)));
 
     // Create reset token
     const resetToken = uuidv4();
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + 1); // 1 hour
 
-    await this.prisma.passwordResetToken.create({
-      data: {
-        token: resetToken,
-        userId: user.id,
-        expiresAt,
-      },
+    await this.drizzle.db.insert(passwordResetTokens).values({
+      id: uuidv4(),
+      token: resetToken,
+      userId: user.id,
+      expiresAt,
     });
 
     // Send email
@@ -321,10 +332,11 @@ export class AuthService {
   }
 
   async resetPassword(token: string, newPassword: string) {
-    const resetToken = await this.prisma.passwordResetToken.findUnique({
-      where: { token },
-      include: { user: true },
-    });
+    const [resetToken] = await this.drizzle.db
+      .select()
+      .from(passwordResetTokens)
+      .where(eq(passwordResetTokens.token, token))
+      .limit(1);
 
     if (!resetToken || resetToken.used) {
       throw new BadRequestException('Invalid or expired reset token');
@@ -334,28 +346,39 @@ export class AuthService {
       throw new BadRequestException('Reset token has expired');
     }
 
+    // Get user email
+    const [user] = await this.drizzle.db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, resetToken.userId))
+      .limit(1);
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
     // Hash new password
     const hashedPassword = await bcrypt.hash(newPassword, 12);
 
     // Update password
-    await this.prisma.user.update({
-      where: { id: resetToken.userId },
-      data: { password: hashedPassword },
-    });
+    await this.drizzle.db
+      .update(users)
+      .set({ password: hashedPassword })
+      .where(eq(users.id, resetToken.userId));
 
     // Mark token as used
-    await this.prisma.passwordResetToken.update({
-      where: { token },
-      data: { used: true },
-    });
+    await this.drizzle.db
+      .update(passwordResetTokens)
+      .set({ used: true })
+      .where(eq(passwordResetTokens.token, token));
 
     // Invalidate all refresh tokens
-    await this.prisma.refreshToken.deleteMany({
-      where: { userId: resetToken.userId },
-    });
+    await this.drizzle.db
+      .delete(refreshTokens)
+      .where(eq(refreshTokens.userId, resetToken.userId));
 
     // Send notification email
-    await this.mailService.sendPasswordChangedNotification(resetToken.user.email);
+    await this.mailService.sendPasswordChangedNotification(user.email);
 
     return { message: 'Password reset successfully' };
   }
@@ -372,9 +395,10 @@ export class AuthService {
     }
 
     // Find stored refresh token
-    const storedTokens = await this.prisma.refreshToken.findMany({
-      where: { userId: payload.sub },
-    });
+    const storedTokens = await this.drizzle.db
+      .select()
+      .from(refreshTokens)
+      .where(eq(refreshTokens.userId, payload.sub));
 
     let validToken = null;
     for (const storedToken of storedTokens) {
@@ -390,9 +414,9 @@ export class AuthService {
     }
 
     // Delete old refresh token
-    await this.prisma.refreshToken.delete({
-      where: { id: validToken.id },
-    });
+    await this.drizzle.db
+      .delete(refreshTokens)
+      .where(eq(refreshTokens.id, validToken.id));
 
     // Generate new tokens
     const tokens = await this.generateTokens(payload.sub, payload.email);
@@ -402,12 +426,11 @@ export class AuthService {
     const refreshTokenExpiration = new Date();
     refreshTokenExpiration.setDate(refreshTokenExpiration.getDate() + 7);
 
-    await this.prisma.refreshToken.create({
-      data: {
-        token: hashedRefreshToken,
-        userId: payload.sub,
-        expiresAt: refreshTokenExpiration,
-      },
+    await this.drizzle.db.insert(refreshTokens).values({
+      id: uuidv4(),
+      token: hashedRefreshToken,
+      userId: payload.sub,
+      expiresAt: refreshTokenExpiration,
     });
 
     return {
@@ -419,16 +442,17 @@ export class AuthService {
 
   async logout(userId: string, refreshToken: string) {
     // Find and delete the specific refresh token
-    const storedTokens = await this.prisma.refreshToken.findMany({
-      where: { userId },
-    });
+    const storedTokens = await this.drizzle.db
+      .select()
+      .from(refreshTokens)
+      .where(eq(refreshTokens.userId, userId));
 
     for (const storedToken of storedTokens) {
       const isValid = await bcrypt.compare(refreshToken, storedToken.token);
       if (isValid) {
-        await this.prisma.refreshToken.delete({
-          where: { id: storedToken.id },
-        });
+        await this.drizzle.db
+          .delete(refreshTokens)
+          .where(eq(refreshTokens.id, storedToken.id));
         break;
       }
     }
@@ -438,9 +462,9 @@ export class AuthService {
 
   async logoutAll(userId: string) {
     // Delete all refresh tokens for user
-    await this.prisma.refreshToken.deleteMany({
-      where: { userId },
-    });
+    await this.drizzle.db
+      .delete(refreshTokens)
+      .where(eq(refreshTokens.userId, userId));
 
     return { message: 'Logged out from all devices successfully' };
   }

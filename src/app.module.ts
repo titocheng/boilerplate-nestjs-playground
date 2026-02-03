@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { PrismaModule } from './prisma/prisma.module';
+import { DrizzleModule } from './drizzle/drizzle.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { MailModule } from './mail/mail.module';
@@ -18,7 +18,7 @@ import configuration from './config/configuration';
       ttl: 60000,
       limit: 10,
     }]),
-    PrismaModule,
+    DrizzleModule,
     AuthModule,
     UsersModule,
     MailModule,

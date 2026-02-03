@@ -17,7 +17,7 @@ import { DeleteAccountDto } from './dto/delete-account.dto';
 import { UpdateUserAdminDto } from './dto/update-user-admin.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
-import { UserRole } from '@prisma/client';
+import { UserRole } from '../drizzle/schema';
 
 @ApiTags('Users')
 @ApiBearerAuth()
