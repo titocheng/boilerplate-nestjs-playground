@@ -48,10 +48,7 @@ describe('Authentication (e2e)', () => {
     });
 
     it('should fail with duplicate email', () => {
-      return request(app.getHttpServer())
-        .post('/api/auth/register')
-        .send(testUser)
-        .expect(400);
+      return request(app.getHttpServer()).post('/api/auth/register').send(testUser).expect(400);
     });
 
     it('should fail with weak password', () => {
@@ -141,4 +138,3 @@ describe('Authentication (e2e)', () => {
     });
   });
 });
-

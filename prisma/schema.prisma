@@ -10,11 +10,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum UserRole {
-  USER
-  ADMIN
-}
-
 enum MfaMethod {
   NONE
   TOTP
@@ -22,28 +17,27 @@ enum MfaMethod {
 }
 
 model User {
-  id               String    @id @default(uuid())
-  email            String    @unique
-  password         String
-  firstName        String?
-  lastName         String?
-  isEmailVerified  Boolean   @default(false)
-  isActive         Boolean   @default(true)
-  role             UserRole  @default(USER)
-  
+  id              String   @id @default(uuid())
+  email           String   @unique
+  password        String
+  firstName       String?
+  lastName        String?
+  isEmailVerified Boolean  @default(false)
+  isActive        Boolean  @default(true)
+
   // MFA fields
-  mfaEnabled       Boolean   @default(false)
-  mfaMethod        MfaMethod @default(NONE)
-  totpSecret       String?
-  totpVerified     Boolean   @default(false)
-  emailMfaEnabled  Boolean   @default(false)
-  
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
-  
-  refreshTokens       RefreshToken[]
-  passwordResets      PasswordResetToken[]
-  mfaBackupCodes      MfaBackupCode[]
+  mfaEnabled      Boolean   @default(false)
+  mfaMethod       MfaMethod @default(NONE)
+  totpSecret      String?
+  totpVerified    Boolean   @default(false)
+  emailMfaEnabled Boolean   @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  refreshTokens           RefreshToken[]
+  passwordResets          PasswordResetToken[]
+  mfaBackupCodes          MfaBackupCode[]
   mfaVerificationAttempts MfaVerificationAttempt[]
 
   @@map("users")
@@ -84,13 +78,13 @@ model EmailVerificationToken {
 }
 
 model MfaBackupCode {
-  id        String   @id @default(uuid())
+  id        String    @id @default(uuid())
   code      String
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  used      Boolean  @default(false)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  used      Boolean   @default(false)
   usedAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   @@index([userId])
   @@map("mfa_backup_codes")
@@ -121,3 +115,75 @@ model MfaToken {
   @@map("mfa_tokens")
 }
 
+// ============================================
+// RBAC Models
+// ============================================
+
+model Role {
+  id          String   @id @default(uuid())
+  name        String
+  guardName   String   @default("web") @map("guard_name")
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  roleHasPermissions RoleHasPermission[]
+  modelHasRoles      ModelHasRole[]
+
+  @@unique([name, guardName])
+  @@index([name, guardName])
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(uuid())
+  name        String
+  guardName   String   @default("web") @map("guard_name")
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  roleHasPermissions  RoleHasPermission[]
+  modelHasPermissions ModelHasPermission[]
+
+  @@unique([name, guardName])
+  @@index([name, guardName])
+  @@map("permissions")
+}
+
+model RoleHasPermission {
+  roleId       String @map("role_id")
+  permissionId String @map("permission_id")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_has_permissions")
+}
+
+model ModelHasRole {
+  roleId    String @map("role_id")
+  modelType String @default("User") @map("model_type")
+  modelId   String @map("model_id")
+
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, modelId, modelType])
+  @@index([modelId, modelType])
+  @@index([roleId])
+  @@map("model_has_roles")
+}
+
+model ModelHasPermission {
+  permissionId String @map("permission_id")
+  modelType    String @default("User") @map("model_type")
+  modelId      String @map("model_id")
+
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([permissionId, modelId, modelType])
+  @@index([modelId, modelType])
+  @@map("model_has_permissions")
+}

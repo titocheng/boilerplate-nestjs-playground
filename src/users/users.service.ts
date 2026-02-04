@@ -29,7 +29,6 @@ export class UsersService {
         lastName: users.lastName,
         isEmailVerified: users.isEmailVerified,
         isActive: users.isActive,
-        role: users.role,
         createdAt: users.createdAt,
         updatedAt: users.updatedAt,
       })
@@ -55,7 +54,6 @@ export class UsersService {
         firstName: users.firstName,
         lastName: users.lastName,
         isEmailVerified: users.isEmailVerified,
-        role: users.role,
         updatedAt: users.updatedAt,
       });
 
@@ -66,21 +64,14 @@ export class UsersService {
   }
 
   async changePassword(userId: string, changePasswordDto: ChangePasswordDto) {
-    const [user] = await this.drizzle.db
-      .select()
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const [user] = await this.drizzle.db.select().from(users).where(eq(users.id, userId)).limit(1);
 
     if (!user) {
       throw new NotFoundException('User not found');
     }
 
     // Verify current password
-    const isPasswordValid = await bcrypt.compare(
-      changePasswordDto.currentPassword,
-      user.password,
-    );
+    const isPasswordValid = await bcrypt.compare(changePasswordDto.currentPassword, user.password);
 
     if (!isPasswordValid) {
       throw new UnauthorizedException('Current password is incorrect');
@@ -102,11 +93,7 @@ export class UsersService {
   }
 
   async deleteAccount(userId: string, password: string) {
-    const [user] = await this.drizzle.db
-      .select()
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const [user] = await this.drizzle.db.select().from(users).where(eq(users.id, userId)).limit(1);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -120,9 +107,7 @@ export class UsersService {
     }
 
     // Delete user (cascade will delete related records)
-    await this.drizzle.db
-      .delete(users)
-      .where(eq(users.id, userId));
+    await this.drizzle.db.delete(users).where(eq(users.id, userId));
 
     return { message: 'Account deleted successfully' };
   }
@@ -148,7 +133,6 @@ export class UsersService {
           lastName: users.lastName,
           isEmailVerified: users.isEmailVerified,
           isActive: users.isActive,
-          role: users.role,
           createdAt: users.createdAt,
           updatedAt: users.updatedAt,
         })
@@ -189,7 +173,6 @@ export class UsersService {
         lastName: users.lastName,
         isEmailVerified: users.isEmailVerified,
         isActive: users.isActive,
-        role: users.role,
         createdAt: users.createdAt,
         updatedAt: users.updatedAt,
       })
@@ -216,7 +199,6 @@ export class UsersService {
         lastName: users.lastName,
         isEmailVerified: users.isEmailVerified,
         isActive: users.isActive,
-        role: users.role,
         updatedAt: users.updatedAt,
       });
 
@@ -238,9 +220,7 @@ export class UsersService {
       });
 
     // Invalidate all refresh tokens
-    await this.drizzle.db
-      .delete(refreshTokens)
-      .where(eq(refreshTokens.userId, userId));
+    await this.drizzle.db.delete(refreshTokens).where(eq(refreshTokens.userId, userId));
 
     return {
       message: 'User deactivated successfully',
@@ -249,9 +229,7 @@ export class UsersService {
   }
 
   async deleteUser(userId: string) {
-    await this.drizzle.db
-      .delete(users)
-      .where(eq(users.id, userId));
+    await this.drizzle.db.delete(users).where(eq(users.id, userId));
 
     return { message: 'User deleted successfully' };
   }
@@ -318,9 +296,7 @@ export class UsersService {
       .where(eq(users.id, userId));
 
     // Delete backup codes
-    await this.drizzle.db
-      .delete(mfaBackupCodes)
-      .where(eq(mfaBackupCodes.userId, userId));
+    await this.drizzle.db.delete(mfaBackupCodes).where(eq(mfaBackupCodes.userId, userId));
 
     // Send notification email
     await this.mailService.sendMfaResetNotification(user.email);
@@ -330,4 +306,3 @@ export class UsersService {
     };
   }
 }
-

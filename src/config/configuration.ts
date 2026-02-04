@@ -30,4 +30,3 @@ export default () => ({
     emailOtpLength: parseInt(process.env.MFA_EMAIL_OTP_LENGTH, 10) || 6,
   },
 });
-

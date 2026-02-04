@@ -16,8 +16,9 @@ import { ChangePasswordDto } from './dto/change-password.dto';
 import { DeleteAccountDto } from './dto/delete-account.dto';
 import { UpdateUserAdminDto } from './dto/update-user-admin.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
-import { Roles } from '../common/decorators/roles.decorator';
-import { UserRole } from '../drizzle/schema';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RbacRolesGuard } from '../rbac/guards/rbac-roles.guard';
+import { RbacRoles } from '../rbac/decorators/rbac-roles.decorator';
 
 @ApiTags('Users')
 @ApiBearerAuth()
@@ -66,7 +67,8 @@ export class UsersController {
 
   // Admin endpoints
   @Get()
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, RbacRolesGuard)
+  @RbacRoles('admin', 'super_admin')
   @ApiOperation({ summary: 'Get all users (Admin only)' })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
@@ -85,7 +87,8 @@ export class UsersController {
   }
 
   @Get(':id')
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, RbacRolesGuard)
+  @RbacRoles('admin', 'super_admin')
   @ApiOperation({ summary: 'Get user by ID (Admin only)' })
   @ApiResponse({ status: 200, description: 'User retrieved successfully' })
   @ApiResponse({ status: 404, description: 'User not found' })
@@ -94,19 +97,18 @@ export class UsersController {
   }
 
   @Patch(':id')
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, RbacRolesGuard)
+  @RbacRoles('admin', 'super_admin')
   @ApiOperation({ summary: 'Update user (Admin only)' })
   @ApiResponse({ status: 200, description: 'User updated successfully' })
   @ApiResponse({ status: 404, description: 'User not found' })
-  async updateUser(
-    @Param('id') userId: string,
-    @Body() updateUserDto: UpdateUserAdminDto,
-  ) {
+  async updateUser(@Param('id') userId: string, @Body() updateUserDto: UpdateUserAdminDto) {
     return this.usersService.updateUser(userId, updateUserDto);
   }
 
   @Patch(':id/deactivate')
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, RbacRolesGuard)
+  @RbacRoles('admin', 'super_admin')
   @ApiOperation({ summary: 'Deactivate user (Admin only)' })
   @ApiResponse({ status: 200, description: 'User deactivated successfully' })
   @ApiResponse({ status: 404, description: 'User not found' })
@@ -115,7 +117,8 @@ export class UsersController {
   }
 
   @Delete(':id')
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, RbacRolesGuard)
+  @RbacRoles('admin', 'super_admin')
   @ApiOperation({ summary: 'Delete user (Admin only)' })
   @ApiResponse({ status: 200, description: 'User deleted successfully' })
   @ApiResponse({ status: 404, description: 'User not found' })
@@ -124,7 +127,8 @@ export class UsersController {
   }
 
   @Get(':id/mfa')
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, RbacRolesGuard)
+  @RbacRoles('admin', 'super_admin')
   @ApiOperation({ summary: 'Get user MFA status (Admin only)' })
   @ApiResponse({ status: 200, description: 'MFA status retrieved' })
   async getUserMfaStatus(@Param('id') userId: string) {
@@ -132,11 +136,11 @@ export class UsersController {
   }
 
   @Post(':id/mfa/reset')
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, RbacRolesGuard)
+  @RbacRoles('admin', 'super_admin')
   @ApiOperation({ summary: 'Reset user MFA (Admin only)' })
   @ApiResponse({ status: 200, description: 'MFA reset successfully' })
   async resetUserMfa(@Param('id') userId: string) {
     return this.usersService.resetUserMfa(userId);
   }
 }
-

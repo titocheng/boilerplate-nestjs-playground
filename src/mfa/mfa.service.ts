@@ -179,11 +179,7 @@ export class MfaService {
    * Generate new backup codes (requires password confirmation)
    */
   async generateBackupCodes(userId: string, password: string) {
-    const [user] = await this.drizzle.db
-      .select()
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const [user] = await this.drizzle.db.select().from(users).where(eq(users.id, userId)).limit(1);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -204,7 +200,8 @@ export class MfaService {
 
     return {
       backupCodes: codes,
-      warning: 'Save these codes securely. They will not be shown again and old codes are now invalid.',
+      warning:
+        'Save these codes securely. They will not be shown again and old codes are now invalid.',
     };
   }
 
@@ -212,11 +209,7 @@ export class MfaService {
    * Disable MFA (requires password and optional MFA code)
    */
   async disableMfa(userId: string, password: string, mfaCode?: string) {
-    const [user] = await this.drizzle.db
-      .select()
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const [user] = await this.drizzle.db.select().from(users).where(eq(users.id, userId)).limit(1);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -263,7 +256,7 @@ export class MfaService {
   async createMfaToken(userId: string): Promise<string> {
     const token = uuidv4();
     const expiryMinutes = parseInt(this.configService.get('MFA_TOKEN_EXPIRY') || '5', 10);
-    
+
     const expiresAt = new Date();
     expiresAt.setMinutes(expiresAt.getMinutes() + expiryMinutes);
 
@@ -340,7 +333,7 @@ export class MfaService {
           gte(mfaVerificationAttempts.createdAt, since),
         ),
       );
-    
+
     const failedAttempts = failedAttemptsResult.length;
 
     return failedAttempts >= maxAttempts;
@@ -379,9 +372,7 @@ export class MfaService {
     await this.backupCodesService.deleteAllBackupCodes(userId);
 
     // Delete any pending MFA tokens
-    await this.drizzle.db
-      .delete(mfaTokens)
-      .where(eq(mfaTokens.userId, userId));
+    await this.drizzle.db.delete(mfaTokens).where(eq(mfaTokens.userId, userId));
 
     return {
       message: `MFA has been reset for user ${user.email}`,

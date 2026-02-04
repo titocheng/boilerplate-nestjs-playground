@@ -14,7 +14,7 @@ export class DrizzleService implements OnModuleInit, OnModuleDestroy {
 
   constructor(private configService: ConfigService) {
     this.connectionString = this.configService.get<string>('DATABASE_URL') || '';
-    
+
     if (!this.connectionString) {
       throw new Error('DATABASE_URL is not set');
     }
@@ -34,4 +34,3 @@ export class DrizzleService implements OnModuleInit, OnModuleDestroy {
     await this.client.end();
   }
 }
-

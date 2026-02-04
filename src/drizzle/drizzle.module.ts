@@ -3,8 +3,14 @@ import { DrizzleService } from './drizzle.service';
 
 @Global()
 @Module({
-  providers: [DrizzleService],
-  exports: [DrizzleService],
+  providers: [
+    DrizzleService,
+    {
+      provide: 'DRIZZLE_DB',
+      useFactory: (drizzleService: DrizzleService) => drizzleService.db,
+      inject: [DrizzleService],
+    },
+  ],
+  exports: [DrizzleService, 'DRIZZLE_DB'],
 })
 export class DrizzleModule {}
-

@@ -45,9 +45,9 @@ export class MfaController {
   @Post('totp/setup')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Initialize TOTP setup - get QR code and secret' })
-  @ApiResponse({ 
-    status: 201, 
-    description: 'TOTP setup initialized, returns QR code and secret for authenticator app' 
+  @ApiResponse({
+    status: 201,
+    description: 'TOTP setup initialized, returns QR code and secret for authenticator app',
   })
   async setupTotp(@CurrentUser('id') userId: string) {
     return this.mfaService.setupTotp(userId);
@@ -58,10 +58,7 @@ export class MfaController {
   @ApiOperation({ summary: 'Verify TOTP setup and enable MFA' })
   @ApiResponse({ status: 201, description: 'TOTP verified and MFA enabled' })
   @ApiResponse({ status: 400, description: 'Invalid TOTP code' })
-  async verifyTotp(
-    @CurrentUser('id') userId: string,
-    @Body() verifyTotpDto: VerifyTotpDto,
-  ) {
+  async verifyTotp(@CurrentUser('id') userId: string, @Body() verifyTotpDto: VerifyTotpDto) {
     return this.mfaService.verifyTotpSetup(userId, verifyTotpDto.code);
   }
 
@@ -94,10 +91,7 @@ export class MfaController {
   @ApiOperation({ summary: 'Disable MFA for your account' })
   @ApiResponse({ status: 200, description: 'MFA disabled' })
   @ApiResponse({ status: 401, description: 'Invalid credentials' })
-  async disableMfa(
-    @CurrentUser('id') userId: string,
-    @Body() disableDto: DisableMfaDto,
-  ) {
+  async disableMfa(@CurrentUser('id') userId: string, @Body() disableDto: DisableMfaDto) {
     return this.mfaService.disableMfa(userId, disableDto.password, disableDto.mfaCode);
   }
 

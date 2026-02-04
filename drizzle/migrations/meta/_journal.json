@@ -8,6 +8,20 @@
       "when": 1770083824344,
       "tag": "0000_superb_golden_guardian",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1770100249310,
+      "tag": "0001_charming_blonde_phantom",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1770103268562,
+      "tag": "0002_minor_scorpion",
+      "breakpoints": true
     }
   ]
 }

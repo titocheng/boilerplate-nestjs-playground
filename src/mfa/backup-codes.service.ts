@@ -15,12 +15,12 @@ export class BackupCodesService {
   private generateCode(): string {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     let code = '';
-    
+
     const randomBytes = crypto.randomBytes(8);
     for (let i = 0; i < 8; i++) {
       code += chars[randomBytes[i] % chars.length];
     }
-    
+
     return code;
   }
 
@@ -29,9 +29,7 @@ export class BackupCodesService {
    */
   async generateBackupCodes(userId: string, count: number = 10): Promise<string[]> {
     // Delete all existing backup codes for this user
-    await this.drizzle.db
-      .delete(mfaBackupCodes)
-      .where(eq(mfaBackupCodes.userId, userId));
+    await this.drizzle.db.delete(mfaBackupCodes).where(eq(mfaBackupCodes.userId, userId));
 
     const codes: string[] = [];
     const codeSet = new Set<string>();
@@ -69,7 +67,7 @@ export class BackupCodesService {
 
     for (const backupCode of backupCodes) {
       const isValid = await bcrypt.compare(code, backupCode.code);
-      
+
       if (isValid) {
         // Mark as used
         await this.drizzle.db
@@ -79,7 +77,7 @@ export class BackupCodesService {
             usedAt: new Date(),
           })
           .where(eq(mfaBackupCodes.id, backupCode.id));
-        
+
         return true;
       }
     }
@@ -110,9 +108,6 @@ export class BackupCodesService {
    * Delete all backup codes for a user
    */
   async deleteAllBackupCodes(userId: string): Promise<void> {
-    await this.drizzle.db
-      .delete(mfaBackupCodes)
-      .where(eq(mfaBackupCodes.userId, userId));
+    await this.drizzle.db.delete(mfaBackupCodes).where(eq(mfaBackupCodes.userId, userId));
   }
 }
-

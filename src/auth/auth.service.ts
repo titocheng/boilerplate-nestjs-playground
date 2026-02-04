@@ -11,7 +11,14 @@ import { MailService } from '../mail/mail.service';
 import * as bcrypt from 'bcrypt';
 import { v4 as uuidv4 } from 'uuid';
 import { eq, and } from 'drizzle-orm';
-import { users, emailVerificationTokens, refreshTokens, passwordResetTokens, mfaTokens, mfaBackupCodes } from '../drizzle/schema';
+import {
+  users,
+  emailVerificationTokens,
+  refreshTokens,
+  passwordResetTokens,
+  mfaTokens,
+  mfaBackupCodes,
+} from '../drizzle/schema';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 
@@ -57,7 +64,6 @@ export class AuthService {
         firstName: users.firstName,
         lastName: users.lastName,
         isEmailVerified: users.isEmailVerified,
-        role: users.role,
         createdAt: users.createdAt,
       });
 
@@ -126,7 +132,7 @@ export class AuthService {
       if (user.mfaMethod === 'TOTP' && user.totpVerified) {
         mfaMethods.push('TOTP');
       }
-      
+
       // Check if backup codes exist
       const backupCodesResult = await this.drizzle.db
         .select()
@@ -153,9 +159,7 @@ export class AuthService {
     // Store refresh token
     const hashedRefreshToken = await bcrypt.hash(tokens.refreshToken, 10);
     const refreshTokenExpiration = new Date();
-    refreshTokenExpiration.setDate(
-      refreshTokenExpiration.getDate() + (rememberMe ? 30 : 7),
-    );
+    refreshTokenExpiration.setDate(refreshTokenExpiration.getDate() + (rememberMe ? 30 : 7));
 
     await this.drizzle.db.insert(refreshTokens).values({
       id: uuidv4(),
@@ -173,18 +177,13 @@ export class AuthService {
         email: user.email,
         firstName: user.firstName,
         lastName: user.lastName,
-        role: user.role,
         isEmailVerified: user.isEmailVerified,
       },
     };
   }
 
   async completeMfaLogin(userId: string, rememberMe = false) {
-    const [user] = await this.drizzle.db
-      .select()
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const [user] = await this.drizzle.db.select().from(users).where(eq(users.id, userId)).limit(1);
 
     if (!user) {
       throw new UnauthorizedException('User not found');
@@ -196,9 +195,7 @@ export class AuthService {
     // Store refresh token
     const hashedRefreshToken = await bcrypt.hash(tokens.refreshToken, 10);
     const refreshTokenExpiration = new Date();
-    refreshTokenExpiration.setDate(
-      refreshTokenExpiration.getDate() + (rememberMe ? 30 : 7),
-    );
+    refreshTokenExpiration.setDate(refreshTokenExpiration.getDate() + (rememberMe ? 30 : 7));
 
     await this.drizzle.db.insert(refreshTokens).values({
       id: uuidv4(),
@@ -216,7 +213,6 @@ export class AuthService {
         email: user.email,
         firstName: user.firstName,
         lastName: user.lastName,
-        role: user.role,
         isEmailVerified: user.isEmailVerified,
       },
     };
@@ -272,7 +268,9 @@ export class AuthService {
     // Delete old tokens
     await this.drizzle.db
       .delete(emailVerificationTokens)
-      .where(and(eq(emailVerificationTokens.email, email), eq(emailVerificationTokens.used, false)));
+      .where(
+        and(eq(emailVerificationTokens.email, email), eq(emailVerificationTokens.used, false)),
+      );
 
     // Create new token
     const verificationToken = uuidv4();
@@ -373,9 +371,7 @@ export class AuthService {
       .where(eq(passwordResetTokens.token, token));
 
     // Invalidate all refresh tokens
-    await this.drizzle.db
-      .delete(refreshTokens)
-      .where(eq(refreshTokens.userId, resetToken.userId));
+    await this.drizzle.db.delete(refreshTokens).where(eq(refreshTokens.userId, resetToken.userId));
 
     // Send notification email
     await this.mailService.sendPasswordChangedNotification(user.email);
@@ -414,9 +410,7 @@ export class AuthService {
     }
 
     // Delete old refresh token
-    await this.drizzle.db
-      .delete(refreshTokens)
-      .where(eq(refreshTokens.id, validToken.id));
+    await this.drizzle.db.delete(refreshTokens).where(eq(refreshTokens.id, validToken.id));
 
     // Generate new tokens
     const tokens = await this.generateTokens(payload.sub, payload.email);
@@ -450,9 +444,7 @@ export class AuthService {
     for (const storedToken of storedTokens) {
       const isValid = await bcrypt.compare(refreshToken, storedToken.token);
       if (isValid) {
-        await this.drizzle.db
-          .delete(refreshTokens)
-          .where(eq(refreshTokens.id, storedToken.id));
+        await this.drizzle.db.delete(refreshTokens).where(eq(refreshTokens.id, storedToken.id));
         break;
       }
     }
@@ -462,9 +454,7 @@ export class AuthService {
 
   async logoutAll(userId: string) {
     // Delete all refresh tokens for user
-    await this.drizzle.db
-      .delete(refreshTokens)
-      .where(eq(refreshTokens.userId, userId));
+    await this.drizzle.db.delete(refreshTokens).where(eq(refreshTokens.userId, userId));
 
     return { message: 'Logged out from all devices successfully' };
   }
@@ -486,4 +476,3 @@ export class AuthService {
     return { accessToken, refreshToken };
   }
 }
-

@@ -7,15 +7,12 @@ import { AuthService } from './auth.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { JwtRefreshStrategy } from './strategies/jwt-refresh.strategy';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { RolesGuard } from './guards/roles.guard';
 import { MailModule } from '../mail/mail.module';
+import { RbacModule } from '../rbac/rbac.module';
+import { RbacRolesGuard } from '../rbac/guards/rbac-roles.guard';
 
 @Module({
-  imports: [
-    PassportModule,
-    JwtModule.register({}),
-    MailModule,
-  ],
+  imports: [PassportModule, JwtModule.register({}), MailModule, RbacModule],
   controllers: [AuthController],
   providers: [
     AuthService,
@@ -27,10 +24,9 @@ import { MailModule } from '../mail/mail.module';
     },
     {
       provide: APP_GUARD,
-      useClass: RolesGuard,
+      useClass: RbacRolesGuard,
     },
   ],
   exports: [AuthService],
 })
 export class AuthModule {}
-

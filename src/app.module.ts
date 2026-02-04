@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { MailModule } from './mail/mail.module';
 import { MfaModule } from './mfa/mfa.module';
+import { RbacModule } from './rbac/rbac.module';
 import configuration from './config/configuration';
 
 @Module({
@@ -14,16 +15,18 @@ import configuration from './config/configuration';
       isGlobal: true,
       load: [configuration],
     }),
-    ThrottlerModule.forRoot([{
-      ttl: 60000,
-      limit: 10,
-    }]),
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 10,
+      },
+    ]),
     DrizzleModule,
     AuthModule,
     UsersModule,
     MailModule,
     MfaModule,
+    RbacModule,
   ],
 })
 export class AppModule {}
-

@@ -7,4 +7,3 @@ export class GenerateBackupCodesDto {
   @IsNotEmpty()
   password: string;
 }
-

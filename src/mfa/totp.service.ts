@@ -10,14 +10,15 @@ export class TotpService {
   private readonly encryptionKey: Buffer;
 
   constructor(private configService: ConfigService) {
-    const key = this.configService.get<string>('MFA_ENCRYPTION_KEY') || 
-                this.configService.get<string>('mfa.encryptionKey') ||
-                process.env.MFA_ENCRYPTION_KEY;
-    
+    const key =
+      this.configService.get<string>('MFA_ENCRYPTION_KEY') ||
+      this.configService.get<string>('mfa.encryptionKey') ||
+      process.env.MFA_ENCRYPTION_KEY;
+
     if (!key || key.length !== 32) {
       throw new Error(
         'MFA_ENCRYPTION_KEY must be exactly 32 characters. ' +
-        'Add it to your .env file: MFA_ENCRYPTION_KEY=your-32-char-key-here'
+          'Add it to your .env file: MFA_ENCRYPTION_KEY=your-32-char-key-here',
       );
     }
     this.encryptionKey = Buffer.from(key, 'utf8');
@@ -36,12 +37,12 @@ export class TotpService {
   encryptSecret(secret: string): string {
     const iv = crypto.randomBytes(16);
     const cipher = crypto.createCipheriv(this.algorithm, this.encryptionKey, iv);
-    
+
     let encrypted = cipher.update(secret, 'utf8', 'hex');
     encrypted += cipher.final('hex');
-    
+
     const authTag = cipher.getAuthTag();
-    
+
     // Format: iv:authTag:encrypted
     return `${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted}`;
   }
@@ -78,7 +79,7 @@ export class TotpService {
       label: email,
       issuer,
     });
-    
+
     return await QRCode.toDataURL(otpauth);
   }
 
@@ -104,13 +105,13 @@ export class TotpService {
       // epochTolerance is in seconds (30 = 1 window before/after current)
       const windowSteps = parseInt(this.configService.get<string>('MFA_TOTP_WINDOW') || '1', 10);
       const epochTolerance = windowSteps * 30; // Convert to seconds
-      
+
       const result = verifySync({
         token,
         secret,
         epochTolerance,
       });
-      
+
       return result.valid;
     } catch (error) {
       return false;

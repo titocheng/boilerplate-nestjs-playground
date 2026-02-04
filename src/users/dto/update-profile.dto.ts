@@ -12,4 +12,3 @@ export class UpdateProfileDto {
   @IsOptional()
   lastName?: string;
 }
-

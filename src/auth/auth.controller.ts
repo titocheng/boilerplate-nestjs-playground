@@ -11,6 +11,11 @@ import { ResetPasswordDto } from './dto/reset-password.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { PermissionsGuard } from '../rbac/guards/permissions.guard';
+import { Permissions } from '../rbac/decorators/permissions.decorator';
+import { RbacRolesGuard } from '../rbac/guards/rbac-roles.guard';
+import { RbacRoles } from '../rbac/decorators/rbac-roles.decorator';
 
 @ApiTags('Authentication')
 @Controller('auth')
@@ -68,10 +73,7 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Password reset successfully' })
   @ApiResponse({ status: 400, description: 'Invalid or expired token' })
   async resetPassword(@Body() resetPasswordDto: ResetPasswordDto) {
-    return this.authService.resetPassword(
-      resetPasswordDto.token,
-      resetPasswordDto.newPassword,
-    );
+    return this.authService.resetPassword(resetPasswordDto.token, resetPasswordDto.newPassword);
   }
 
   @Post('refresh')
@@ -87,19 +89,22 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Logout user' })
   @ApiResponse({ status: 200, description: 'Logged out successfully' })
-  async logout(
-    @CurrentUser('id') userId: string,
-    @Body() refreshTokenDto: RefreshTokenDto,
-  ) {
+  async logout(@CurrentUser('id') userId: string, @Body() refreshTokenDto: RefreshTokenDto) {
     return this.authService.logout(userId, refreshTokenDto.refreshToken);
   }
 
   @Post('logout-all')
+  @UseGuards(JwtAuthGuard, RbacRolesGuard, PermissionsGuard)
+  // @RbacRoles('super_admin')
+  @Permissions('logout.all')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Logout from all devices' })
-  @ApiResponse({ status: 200, description: 'Logged out from all devices' })
+  @ApiOperation({ summary: 'Logout all users from all devices (Super Admin only)' })
+  @ApiResponse({ status: 200, description: 'Logged out all users from all devices' })
+  @ApiResponse({
+    status: 403,
+    description: 'Forbidden - Unauthorized',
+  })
   async logoutAll(@CurrentUser('id') userId: string) {
     return this.authService.logoutAll(userId);
   }
 }
-

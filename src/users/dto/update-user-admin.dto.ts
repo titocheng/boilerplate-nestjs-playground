@@ -1,6 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsOptional, IsBoolean, IsEnum } from 'class-validator';
-import { UserRole } from '../../drizzle/schema';
+import { IsString, IsOptional, IsBoolean } from 'class-validator';
 
 export class UpdateUserAdminDto {
   @ApiProperty({ example: 'John', required: false })
@@ -22,10 +21,4 @@ export class UpdateUserAdminDto {
   @IsBoolean()
   @IsOptional()
   isEmailVerified?: boolean;
-
-  @ApiProperty({ enum: UserRole, required: false })
-  @IsEnum(UserRole)
-  @IsOptional()
-  role?: UserRole;
 }
-

@@ -12,4 +12,3 @@ export class DisableMfaDto {
   @IsOptional()
   mfaCode?: string;
 }
-

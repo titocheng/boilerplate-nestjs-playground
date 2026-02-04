@@ -21,7 +21,11 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "seed:rbac": "ts-node src/rbac/seeds/rbac.seed.ts",
+    "seed:users": "ts-node src/rbac/seeds/users.seed.ts",
+    "seed:migrate-roles": "ts-node src/rbac/seeds/migrate-legacy-roles.seed.ts",
+    "seed:all": "npm run seed:rbac && npm run seed:users"
   },
   "dependencies": {
     "@nestjs/common": "^10.3.0",

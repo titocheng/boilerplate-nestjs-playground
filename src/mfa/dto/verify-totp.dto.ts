@@ -9,4 +9,3 @@ export class VerifyTotpDto {
   @Matches(/^\d{6}$/, { message: 'Code must contain only digits' })
   code: string;
 }
-
