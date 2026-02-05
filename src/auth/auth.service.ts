@@ -182,7 +182,7 @@ export class AuthService {
           lastName: user.lastName,
           isEmailVerified: user.isEmailVerified,
         },
-      }
+      },
     };
   }
 

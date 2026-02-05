@@ -3,6 +3,8 @@ import * as schema from '../../drizzle/schema';
 import { randomUUID } from 'crypto';
 import { eq, and } from 'drizzle-orm';
 import { config } from 'dotenv';
+import { Roles } from '../constants/roles';
+import { Permissions } from '../constants/permissions';
 
 // Load environment variables
 config();
@@ -21,115 +23,127 @@ if (!connectionString) {
 const client = postgres(connectionString);
 const db = drizzle(client, { schema });
 
-// Default roles
+// Default roles (using constants for consistency)
 const DEFAULT_ROLES = [
   {
-    name: 'super_admin',
+    name: Roles.SUPER_ADMIN,
     description: 'Super Administrator with all permissions',
     guardName: 'web',
   },
   {
-    name: 'admin',
+    name: Roles.ADMIN,
     description: 'Administrator with most permissions',
     guardName: 'web',
   },
   {
-    name: 'manager',
+    name: Roles.MANAGER,
     description: 'Manager with moderate permissions',
     guardName: 'web',
   },
   {
-    name: 'user',
+    name: Roles.USER,
     description: 'Regular user with basic permissions',
     guardName: 'web',
   },
 ];
 
-// Default permissions grouped by resource
+// Default permissions (using constants for consistency)
 const DEFAULT_PERMISSIONS = [
   // User permissions
-  { name: 'users.view', description: 'View all users', guardName: 'web' },
-  { name: 'users.view_own', description: 'View own profile', guardName: 'web' },
-  { name: 'users.create', description: 'Create new users', guardName: 'web' },
-  { name: 'users.update', description: 'Update any user', guardName: 'web' },
-  { name: 'users.update_own', description: 'Update own profile', guardName: 'web' },
-  { name: 'users.delete', description: 'Delete users', guardName: 'web' },
+  { name: Permissions.USERS_VIEW, description: 'View all users', guardName: 'web' },
+  { name: Permissions.USERS_VIEW_OWN, description: 'View own profile', guardName: 'web' },
+  { name: Permissions.USERS_CREATE, description: 'Create new users', guardName: 'web' },
+  { name: Permissions.USERS_UPDATE, description: 'Update any user', guardName: 'web' },
+  { name: Permissions.USERS_UPDATE_OWN, description: 'Update own profile', guardName: 'web' },
+  { name: Permissions.USERS_DELETE, description: 'Delete users', guardName: 'web' },
 
   // Role permissions
-  { name: 'roles.view', description: 'View all roles', guardName: 'web' },
-  { name: 'roles.create', description: 'Create new roles', guardName: 'web' },
-  { name: 'roles.update', description: 'Update roles', guardName: 'web' },
-  { name: 'roles.delete', description: 'Delete roles', guardName: 'web' },
-  { name: 'roles.assign', description: 'Assign roles to users', guardName: 'web' },
+  { name: Permissions.ROLES_VIEW, description: 'View all roles', guardName: 'web' },
+  { name: Permissions.ROLES_CREATE, description: 'Create new roles', guardName: 'web' },
+  { name: Permissions.ROLES_UPDATE, description: 'Update roles', guardName: 'web' },
+  { name: Permissions.ROLES_DELETE, description: 'Delete roles', guardName: 'web' },
+  { name: Permissions.ROLES_ASSIGN, description: 'Assign roles to users', guardName: 'web' },
 
   // Permission permissions
-  { name: 'permissions.view', description: 'View all permissions', guardName: 'web' },
-  { name: 'permissions.create', description: 'Create new permissions', guardName: 'web' },
-  { name: 'permissions.delete', description: 'Delete permissions', guardName: 'web' },
-  { name: 'permissions.assign', description: 'Assign permissions to roles', guardName: 'web' },
+  { name: Permissions.PERMISSIONS_VIEW, description: 'View all permissions', guardName: 'web' },
+  { name: Permissions.PERMISSIONS_CREATE, description: 'Create new permissions', guardName: 'web' },
+  { name: Permissions.PERMISSIONS_DELETE, description: 'Delete permissions', guardName: 'web' },
+  {
+    name: Permissions.PERMISSIONS_ASSIGN,
+    description: 'Assign permissions to roles',
+    guardName: 'web',
+  },
 
   // MFA permissions
-  { name: 'mfa.manage', description: 'Manage MFA for all users', guardName: 'web' },
-  { name: 'mfa.manage_own', description: 'Manage own MFA settings', guardName: 'web' },
+  { name: Permissions.MFA_MANAGE, description: 'Manage MFA for all users', guardName: 'web' },
+  { name: Permissions.MFA_MANAGE_OWN, description: 'Manage own MFA settings', guardName: 'web' },
 
-  // Logout permissions
-  { name: 'logout.all', description: 'Logout all users from all devices', guardName: 'web' },
+  // Auth permissions
+  {
+    name: Permissions.LOGOUT_ALL,
+    description: 'Logout all users from all devices',
+    guardName: 'web',
+  },
 ];
 
-// Role-Permission mappings
+// Role-Permission mappings (using constants for consistency)
 const ROLE_PERMISSION_MAPPING = {
-  super_admin: [
+  [Roles.SUPER_ADMIN]: [
     // All permissions
-    'users.view',
-    'users.view_own',
-    'users.create',
-    'users.update',
-    'users.update_own',
-    'users.delete',
+    Permissions.USERS_VIEW,
+    Permissions.USERS_VIEW_OWN,
+    Permissions.USERS_CREATE,
+    Permissions.USERS_UPDATE,
+    Permissions.USERS_UPDATE_OWN,
+    Permissions.USERS_DELETE,
 
-    'roles.view',
-    'roles.create',
-    'roles.update',
-    'roles.delete',
-    'roles.assign',
+    Permissions.ROLES_VIEW,
+    Permissions.ROLES_CREATE,
+    Permissions.ROLES_UPDATE,
+    Permissions.ROLES_DELETE,
+    Permissions.ROLES_ASSIGN,
 
-    'permissions.view',
-    'permissions.create',
-    'permissions.delete',
-    'permissions.assign',
+    Permissions.PERMISSIONS_VIEW,
+    Permissions.PERMISSIONS_CREATE,
+    Permissions.PERMISSIONS_DELETE,
+    Permissions.PERMISSIONS_ASSIGN,
 
-    'mfa.manage',
-    'mfa.manage_own',
+    Permissions.MFA_MANAGE,
+    Permissions.MFA_MANAGE_OWN,
 
-    'logout.all'
+    Permissions.LOGOUT_ALL,
   ],
-  admin: [
-    'users.view',
-    'users.view_own',
-    'users.create',
-    'users.update',
-    'users.update_own',
-    'users.delete',
+  [Roles.ADMIN]: [
+    Permissions.USERS_VIEW,
+    Permissions.USERS_VIEW_OWN,
+    Permissions.USERS_CREATE,
+    Permissions.USERS_UPDATE,
+    Permissions.USERS_UPDATE_OWN,
+    Permissions.USERS_DELETE,
 
-    'roles.view',
+    Permissions.ROLES_VIEW,
 
-    'permissions.view',
+    Permissions.PERMISSIONS_VIEW,
 
-    'mfa.manage',
-    'mfa.manage_own',
+    Permissions.MFA_MANAGE,
+    Permissions.MFA_MANAGE_OWN,
   ],
-  manager: [
-    'users.view',
-    'users.view_own',
-    'users.update_own',
+  [Roles.MANAGER]: [
+    Permissions.USERS_VIEW,
+    Permissions.USERS_VIEW_OWN,
+    Permissions.USERS_UPDATE_OWN,
 
-    'roles.view',
+    Permissions.ROLES_VIEW,
 
-    'permissions.view',
+    Permissions.PERMISSIONS_VIEW,
 
-    'mfa.manage_own',
+    Permissions.MFA_MANAGE_OWN,
   ],
-  user: ['users.view_own', 'users.update_own', 'mfa.manage_own'],
+  [Roles.USER]: [
+    Permissions.USERS_VIEW_OWN,
+    Permissions.USERS_UPDATE_OWN,
+    Permissions.MFA_MANAGE_OWN,
+  ],
 };
 
 async function seed() {

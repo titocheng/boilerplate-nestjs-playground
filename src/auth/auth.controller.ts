@@ -16,6 +16,8 @@ import { PermissionsGuard } from '../rbac/guards/permissions.guard';
 import { Permissions } from '../rbac/decorators/permissions.decorator';
 import { RbacRolesGuard } from '../rbac/guards/rbac-roles.guard';
 import { RbacRoles } from '../rbac/decorators/rbac-roles.decorator';
+import { Roles } from '../rbac/constants/roles';
+import { Permissions as Perms } from '../rbac/constants/permissions';
 
 @ApiTags('Authentication')
 @Controller('auth')
@@ -95,8 +97,8 @@ export class AuthController {
 
   @Post('logout-all')
   @UseGuards(JwtAuthGuard, RbacRolesGuard, PermissionsGuard)
-  // @RbacRoles('super_admin')
-  @Permissions('logout.all')
+  @RbacRoles(Roles.SUPER_ADMIN)
+  @Permissions(Perms.LOGOUT_ALL)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Logout all users from all devices (Super Admin only)' })
   @ApiResponse({ status: 200, description: 'Logged out all users from all devices' })

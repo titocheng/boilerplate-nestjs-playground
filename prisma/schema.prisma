@@ -24,17 +24,17 @@ model User {
   lastName        String?
   isEmailVerified Boolean  @default(false)
   isActive        Boolean  @default(true)
-
+  
   // MFA fields
   mfaEnabled      Boolean   @default(false)
   mfaMethod       MfaMethod @default(NONE)
   totpSecret      String?
   totpVerified    Boolean   @default(false)
   emailMfaEnabled Boolean   @default(false)
-
+  
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-
+  
   refreshTokens           RefreshToken[]
   passwordResets          PasswordResetToken[]
   mfaBackupCodes          MfaBackupCode[]
