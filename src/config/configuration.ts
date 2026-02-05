@@ -18,7 +18,7 @@ export default () => ({
     from: process.env.EMAIL_FROM,
   },
   frontend: {
-    url: process.env.FRONTEND_URL || 'http://localhost:3001',
+    url: process.env.FRONTEND_URL || 'http://localhost:3000',
   },
   mfa: {
     totpIssuer: process.env.MFA_TOTP_ISSUER || 'MyApp',

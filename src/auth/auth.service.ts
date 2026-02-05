@@ -84,7 +84,9 @@ export class AuthService {
 
     return {
       message: 'Registration successful. Please check your email to verify your account.',
-      user,
+      data: {
+        user,
+      },
     };
   }
 
@@ -172,13 +174,15 @@ export class AuthService {
       message: 'Login successful',
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        isEmailVerified: user.isEmailVerified,
-      },
+      data: {
+        user: {
+          id: user.id,
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          isEmailVerified: user.isEmailVerified,
+        },
+      }
     };
   }
 
