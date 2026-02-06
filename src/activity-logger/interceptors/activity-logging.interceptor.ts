@@ -68,11 +68,7 @@ export class ActivityLoggingInterceptor implements NestInterceptor {
           referrer,
           metadata: {
             responseBody:
-              data && typeof data === 'object'
-                ? JSON.stringify(data).substring(0, 1000)
-                : data
-                  ? String(data).substring(0, 1000)
-                  : null,
+              data
           },
         });
       }),
