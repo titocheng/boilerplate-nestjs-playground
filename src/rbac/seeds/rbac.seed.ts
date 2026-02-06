@@ -84,6 +84,12 @@ const DEFAULT_PERMISSIONS = [
     description: 'Logout all users from all devices',
     guardName: 'web',
   },
+
+  // Activity Logger permissions
+  { name: Permissions.ACTIVITY_VIEW, description: 'View all activity logs', guardName: 'web' },
+  { name: Permissions.ACTIVITY_VIEW_OWN, description: 'View own activity logs', guardName: 'web' },
+  { name: Permissions.ACTIVITY_EXPORT, description: 'Export activity logs', guardName: 'web' },
+  { name: Permissions.ACTIVITY_DELETE, description: 'Delete old activity logs', guardName: 'web' },
 ];
 
 // Role-Permission mappings (using constants for consistency)
@@ -112,6 +118,11 @@ const ROLE_PERMISSION_MAPPING = {
     Permissions.MFA_MANAGE_OWN,
 
     Permissions.LOGOUT_ALL,
+
+    Permissions.ACTIVITY_VIEW,
+    Permissions.ACTIVITY_VIEW_OWN,
+    Permissions.ACTIVITY_EXPORT,
+    Permissions.ACTIVITY_DELETE,
   ],
   [Roles.ADMIN]: [
     Permissions.USERS_VIEW,
@@ -127,6 +138,9 @@ const ROLE_PERMISSION_MAPPING = {
 
     Permissions.MFA_MANAGE,
     Permissions.MFA_MANAGE_OWN,
+
+    Permissions.ACTIVITY_VIEW,
+    Permissions.ACTIVITY_VIEW_OWN,
   ],
   [Roles.MANAGER]: [
     Permissions.USERS_VIEW,
@@ -143,6 +157,7 @@ const ROLE_PERMISSION_MAPPING = {
     Permissions.USERS_VIEW_OWN,
     Permissions.USERS_UPDATE_OWN,
     Permissions.MFA_MANAGE_OWN,
+    Permissions.ACTIVITY_VIEW_OWN,
   ],
 };
 

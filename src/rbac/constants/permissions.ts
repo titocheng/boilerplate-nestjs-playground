@@ -30,6 +30,12 @@ export const Permissions = {
 
   // Auth permissions
   LOGOUT_ALL: 'logout.all',
+
+  // Activity Logger permissions
+  ACTIVITY_VIEW: 'activity.view',
+  ACTIVITY_VIEW_OWN: 'activity.view_own',
+  ACTIVITY_EXPORT: 'activity.export',
+  ACTIVITY_DELETE: 'activity.delete',
 } as const;
 
 // Type for permission values
@@ -63,4 +69,10 @@ export const PermissionGroups = {
   ],
   MFA: [Permissions.MFA_MANAGE, Permissions.MFA_MANAGE_OWN],
   AUTH: [Permissions.LOGOUT_ALL],
+  ACTIVITY: [
+    Permissions.ACTIVITY_VIEW,
+    Permissions.ACTIVITY_VIEW_OWN,
+    Permissions.ACTIVITY_EXPORT,
+    Permissions.ACTIVITY_DELETE,
+  ],
 } as const;

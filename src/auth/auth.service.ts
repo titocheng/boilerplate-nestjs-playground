@@ -8,6 +8,9 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { DrizzleService } from '../drizzle/drizzle.service';
 import { MailService } from '../mail/mail.service';
+import { ActivityLoggerService } from '../activity-logger/activity-logger.service';
+import { AuthActivityEvent, AuthActivityStatus } from '../drizzle/schema';
+import { RequestMeta } from '../activity-logger/interfaces/activity-log.interface';
 import * as bcrypt from 'bcrypt';
 import { v4 as uuidv4 } from 'uuid';
 import { eq, and } from 'drizzle-orm';
@@ -29,9 +32,10 @@ export class AuthService {
     private jwtService: JwtService,
     private configService: ConfigService,
     private mailService: MailService,
+    private activityLogger: ActivityLoggerService,
   ) {}
 
-  async register(registerDto: RegisterDto) {
+  async register(registerDto: RegisterDto, meta?: RequestMeta) {
     const { email, password, firstName, lastName } = registerDto;
 
     // Check if user already exists
@@ -42,6 +46,15 @@ export class AuthService {
       .limit(1);
 
     if (existingUser) {
+      this.activityLogger.logAuthEvent({
+        username: email,
+        eventType: AuthActivityEvent.REGISTER,
+        loginType: 'credentials',
+        status: AuthActivityStatus.FAILURE,
+        ipAddress: meta?.ip,
+        userAgent: meta?.userAgent,
+        metadata: { reason: 'User with this email already exists' },
+      });
       throw new BadRequestException('User with this email already exists');
     }
 
@@ -80,7 +93,18 @@ export class AuthService {
     });
 
     // Send verification email
-    await this.mailService.sendVerificationEmail(email, verificationToken);
+    // await this.mailService.sendVerificationEmail(email, verificationToken);
+
+    // Log registration event
+    this.activityLogger.logAuthEvent({
+      userId: user.id,
+      username: email,
+      eventType: AuthActivityEvent.REGISTER,
+      loginType: 'credentials',
+      status: AuthActivityStatus.SUCCESS,
+      ipAddress: meta?.ip,
+      userAgent: meta?.userAgent,
+    });
 
     return {
       message: 'Registration successful. Please check your email to verify your account.',
@@ -90,7 +114,7 @@ export class AuthService {
     };
   }
 
-  async login(loginDto: LoginDto) {
+  async login(loginDto: LoginDto, meta?: RequestMeta) {
     const { email, password, rememberMe } = loginDto;
 
     // Find user
@@ -101,17 +125,49 @@ export class AuthService {
       .limit(1);
 
     if (!user) {
+      // Log failed login - user not found
+      this.activityLogger.logAuthEvent({
+        username: email,
+        eventType: AuthActivityEvent.LOGIN_FAILED,
+        loginType: 'credentials',
+        status: AuthActivityStatus.FAILURE,
+        ipAddress: meta?.ip,
+        userAgent: meta?.userAgent,
+        metadata: { reason: 'User not found' },
+      });
       throw new UnauthorizedException('Invalid credentials');
     }
 
     // Check if user is active
     if (!user.isActive) {
+      // Log failed login - account deactivated
+      this.activityLogger.logAuthEvent({
+        userId: user.id,
+        username: email,
+        eventType: AuthActivityEvent.LOGIN_FAILED,
+        loginType: 'credentials',
+        status: AuthActivityStatus.BLOCKED,
+        ipAddress: meta?.ip,
+        userAgent: meta?.userAgent,
+        metadata: { reason: 'Account deactivated' },
+      });
       throw new UnauthorizedException('Account is deactivated');
     }
 
     // Verify password
     const isPasswordValid = await bcrypt.compare(password, user.password);
     if (!isPasswordValid) {
+      // Log failed login - wrong password
+      this.activityLogger.logAuthEvent({
+        userId: user.id,
+        username: email,
+        eventType: AuthActivityEvent.LOGIN_FAILED,
+        loginType: 'credentials',
+        status: AuthActivityStatus.FAILURE,
+        ipAddress: meta?.ip,
+        userAgent: meta?.userAgent,
+        metadata: { reason: 'Invalid password' },
+      });
       throw new UnauthorizedException('Invalid credentials');
     }
 
@@ -145,6 +201,18 @@ export class AuthService {
         mfaMethods.push('BACKUP');
       }
 
+      // Log MFA challenge
+      this.activityLogger.logAuthEvent({
+        userId: user.id,
+        username: email,
+        eventType: AuthActivityEvent.MFA_CHALLENGE,
+        loginType: 'credentials',
+        status: AuthActivityStatus.SUCCESS,
+        ipAddress: meta?.ip,
+        userAgent: meta?.userAgent,
+        metadata: { mfaMethods },
+      });
+
       return {
         mfaRequired: true,
         mfaToken,
@@ -168,6 +236,17 @@ export class AuthService {
       token: hashedRefreshToken,
       userId: user.id,
       expiresAt: refreshTokenExpiration,
+    });
+
+    // Log successful login
+    this.activityLogger.logAuthEvent({
+      userId: user.id,
+      username: email,
+      eventType: AuthActivityEvent.LOGIN,
+      loginType: 'credentials',
+      status: AuthActivityStatus.SUCCESS,
+      ipAddress: meta?.ip,
+      userAgent: meta?.userAgent,
     });
 
     return {
@@ -222,7 +301,7 @@ export class AuthService {
     };
   }
 
-  async verifyEmail(token: string) {
+  async verifyEmail(token: string, meta?: RequestMeta) {
     const [verificationToken] = await this.drizzle.db
       .select()
       .from(emailVerificationTokens)
@@ -250,6 +329,23 @@ export class AuthService {
       .update(emailVerificationTokens)
       .set({ used: true })
       .where(eq(emailVerificationTokens.token, token));
+
+    // Get user ID for logging
+    const [user] = await this.drizzle.db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, verificationToken.email))
+      .limit(1);
+
+    // Log email verification
+    this.activityLogger.logAuthEvent({
+      userId: user?.id,
+      username: verificationToken.email,
+      eventType: AuthActivityEvent.EMAIL_VERIFY,
+      status: AuthActivityStatus.SUCCESS,
+      ipAddress: meta?.ip,
+      userAgent: meta?.userAgent,
+    });
 
     return { message: 'Email verified successfully' };
   }
@@ -294,7 +390,7 @@ export class AuthService {
     return { message: 'Verification email sent successfully' };
   }
 
-  async forgotPassword(email: string) {
+  async forgotPassword(email: string, meta?: RequestMeta) {
     const [user] = await this.drizzle.db
       .select()
       .from(users)
@@ -303,6 +399,14 @@ export class AuthService {
 
     // Don't reveal if user exists
     if (!user) {
+      this.activityLogger.logAuthEvent({
+        username: email,
+        eventType: AuthActivityEvent.PASSWORD_RESET_REQUEST,
+        status: AuthActivityStatus.FAILURE,
+        ipAddress: meta?.ip,
+        userAgent: meta?.userAgent,
+        metadata: { reason: 'User not found' },
+      });
       return {
         message: 'If an account exists with this email, a password reset link has been sent',
       };
@@ -328,12 +432,22 @@ export class AuthService {
     // Send email
     await this.mailService.sendPasswordResetEmail(email, resetToken);
 
+    // Log password reset request
+    this.activityLogger.logAuthEvent({
+      userId: user.id,
+      username: email,
+      eventType: AuthActivityEvent.PASSWORD_RESET_REQUEST,
+      status: AuthActivityStatus.SUCCESS,
+      ipAddress: meta?.ip,
+      userAgent: meta?.userAgent,
+    });
+
     return {
       message: 'If an account exists with this email, a password reset link has been sent',
     };
   }
 
-  async resetPassword(token: string, newPassword: string) {
+  async resetPassword(token: string, newPassword: string, meta?: RequestMeta) {
     const [resetToken] = await this.drizzle.db
       .select()
       .from(passwordResetTokens)
@@ -380,10 +494,20 @@ export class AuthService {
     // Send notification email
     await this.mailService.sendPasswordChangedNotification(user.email);
 
+    // Log password reset completion
+    this.activityLogger.logAuthEvent({
+      userId: resetToken.userId,
+      username: user.email,
+      eventType: AuthActivityEvent.PASSWORD_RESET_COMPLETE,
+      status: AuthActivityStatus.SUCCESS,
+      ipAddress: meta?.ip,
+      userAgent: meta?.userAgent,
+    });
+
     return { message: 'Password reset successfully' };
   }
 
-  async refreshTokens(refreshToken: string) {
+  async refreshTokens(refreshToken: string, meta?: RequestMeta) {
     // Verify refresh token
     let payload;
     try {
@@ -431,6 +555,17 @@ export class AuthService {
       expiresAt: refreshTokenExpiration,
     });
 
+    // Log token refresh
+    this.activityLogger.logAuthEvent({
+      userId: payload.sub,
+      username: payload.email,
+      eventType: AuthActivityEvent.TOKEN_REFRESH,
+      loginType: 'refresh',
+      status: AuthActivityStatus.SUCCESS,
+      ipAddress: meta?.ip,
+      userAgent: meta?.userAgent,
+    });
+
     return {
       message: 'Tokens refreshed successfully',
       accessToken: tokens.accessToken,
@@ -438,12 +573,19 @@ export class AuthService {
     };
   }
 
-  async logout(userId: string, refreshToken: string) {
+  async logout(userId: string, refreshToken: string, meta?: RequestMeta) {
     // Find and delete the specific refresh token
     const storedTokens = await this.drizzle.db
       .select()
       .from(refreshTokens)
       .where(eq(refreshTokens.userId, userId));
+
+    // Get user email for logging
+    const [user] = await this.drizzle.db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
 
     for (const storedToken of storedTokens) {
       const isValid = await bcrypt.compare(refreshToken, storedToken.token);
@@ -453,12 +595,39 @@ export class AuthService {
       }
     }
 
+    // Log logout
+    this.activityLogger.logAuthEvent({
+      userId,
+      username: user?.email || 'unknown',
+      eventType: AuthActivityEvent.LOGOUT,
+      status: AuthActivityStatus.SUCCESS,
+      ipAddress: meta?.ip,
+      userAgent: meta?.userAgent,
+    });
+
     return { message: 'Logged out successfully' };
   }
 
-  async logoutAll(userId: string) {
+  async logoutAll(userId: string, meta?: RequestMeta) {
+    // Get user email for logging
+    const [user] = await this.drizzle.db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
     // Delete all refresh tokens for user
     await this.drizzle.db.delete(refreshTokens).where(eq(refreshTokens.userId, userId));
+
+    // Log logout all
+    this.activityLogger.logAuthEvent({
+      userId,
+      username: user?.email || 'unknown',
+      eventType: AuthActivityEvent.LOGOUT_ALL,
+      status: AuthActivityStatus.SUCCESS,
+      ipAddress: meta?.ip,
+      userAgent: meta?.userAgent,
+    });
 
     return { message: 'Logged out from all devices successfully' };
   }

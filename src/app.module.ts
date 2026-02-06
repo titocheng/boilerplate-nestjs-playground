@@ -1,12 +1,14 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { ScheduleModule } from '@nestjs/schedule';
 import { DrizzleModule } from './drizzle/drizzle.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { MailModule } from './mail/mail.module';
 import { MfaModule } from './mfa/mfa.module';
 import { RbacModule } from './rbac/rbac.module';
+import { ActivityLoggerModule } from './activity-logger/activity-logger.module';
 import configuration from './config/configuration';
 
 @Module({
@@ -21,12 +23,14 @@ import configuration from './config/configuration';
         limit: 10,
       },
     ]),
+    ScheduleModule.forRoot(),
     DrizzleModule,
     AuthModule,
     UsersModule,
     MailModule,
     MfaModule,
     RbacModule,
+    ActivityLoggerModule,
   ],
 })
 export class AppModule {}

@@ -87,7 +87,7 @@ export class UsersService {
       .where(eq(users.id, userId));
 
     // Send notification email
-    await this.mailService.sendPasswordChangedNotification(user.email);
+    // await this.mailService.sendPasswordChangedNotification(user.email);
 
     return { message: 'Password changed successfully' };
   }

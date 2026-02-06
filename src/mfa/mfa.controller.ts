@@ -14,13 +14,17 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import { MfaService } from './mfa.service';
 import { BackupCodesService } from './backup-codes.service';
 import { AuthService } from '../auth/auth.service';
+import { ActivityLoggerService } from '../activity-logger/activity-logger.service';
+import { AuthActivityEvent, AuthActivityStatus } from '../drizzle/schema';
 import { VerifyTotpDto } from './dto/verify-totp.dto';
 import { VerifyMfaDto, MfaVerificationMethod } from './dto/verify-mfa.dto';
 import { DisableMfaDto } from './dto/disable-mfa.dto';
 import { GenerateBackupCodesDto } from './dto/generate-backup-codes.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
-import { MfaMethod } from '../drizzle/schema';
+import { MfaMethod, users } from '../drizzle/schema';
+import { DrizzleService } from '../drizzle/drizzle.service';
+import { eq } from 'drizzle-orm';
 import { Request } from 'express';
 
 @ApiTags('Multi-Factor Authentication')
@@ -30,6 +34,8 @@ export class MfaController {
   constructor(
     private readonly mfaService: MfaService,
     private readonly backupCodesService: BackupCodesService,
+    private readonly activityLogger: ActivityLoggerService,
+    private readonly drizzle: DrizzleService,
     @Inject(forwardRef(() => AuthService))
     private readonly authService: AuthService,
   ) {}
@@ -109,6 +115,13 @@ export class MfaController {
       throw new BadRequestException('Invalid or expired MFA token. Please login again.');
     }
 
+    // Get user email for logging
+    const [user] = await this.drizzle.db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
     // Check rate limiting
     const isRateLimited = await this.mfaService.isRateLimited(userId);
     if (isRateLimited) {
@@ -148,8 +161,32 @@ export class MfaController {
     }
 
     if (!isValid) {
+      // Log MFA failure
+      this.activityLogger.logAuthEvent({
+        userId,
+        username: user?.email || 'unknown',
+        eventType: AuthActivityEvent.MFA_FAILURE,
+        loginType: method === MfaVerificationMethod.TOTP ? 'mfa_totp' : 'mfa_backup',
+        status: AuthActivityStatus.FAILURE,
+        ipAddress,
+        userAgent,
+        metadata: { method },
+      });
+
       throw new BadRequestException('Invalid MFA code');
     }
+
+    // Log MFA success
+    this.activityLogger.logAuthEvent({
+      userId,
+      username: user?.email || 'unknown',
+      eventType: AuthActivityEvent.MFA_SUCCESS,
+      loginType: method === MfaVerificationMethod.TOTP ? 'mfa_totp' : 'mfa_backup',
+      status: AuthActivityStatus.SUCCESS,
+      ipAddress,
+      userAgent,
+      metadata: { method },
+    });
 
     // Complete login and generate tokens
     return await this.authService.completeMfaLogin(userId);

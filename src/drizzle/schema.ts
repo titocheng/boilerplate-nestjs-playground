@@ -7,6 +7,8 @@ import {
   timestamp,
   index,
   primaryKey,
+  integer,
+  jsonb,
 } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 
@@ -225,6 +227,8 @@ export const usersRelations = relations(users, ({ many }) => ({
   passwordResets: many(passwordResetTokens),
   mfaBackupCodes: many(mfaBackupCodes),
   mfaVerificationAttempts: many(mfaVerificationAttempts),
+  authActivityLogs: many(authActivityLogs),
+  pageActivityLogs: many(pageActivityLogs),
 }));
 
 export const refreshTokensRelations = relations(refreshTokens, ({ one }) => ({
@@ -288,5 +292,153 @@ export const modelHasPermissionsRelations = relations(modelHasPermissions, ({ on
   permission: one(permissions, {
     fields: [modelHasPermissions.permissionId],
     references: [permissions.id],
+  }),
+}));
+
+// ============================================
+// Activity Logger Tables
+// ============================================
+
+// Activity log enums
+export const authActivityEventEnum = pgEnum('auth_activity_event', [
+  'LOGIN',
+  'LOGIN_FAILED',
+  'LOGOUT',
+  'LOGOUT_ALL',
+  'REGISTER',
+  'MFA_CHALLENGE',
+  'MFA_SUCCESS',
+  'MFA_FAILURE',
+  'PASSWORD_RESET_REQUEST',
+  'PASSWORD_RESET_COMPLETE',
+  'EMAIL_VERIFY',
+  'TOKEN_REFRESH',
+]);
+
+export const authActivityStatusEnum = pgEnum('auth_activity_status', [
+  'success',
+  'failure',
+  'blocked',
+]);
+
+// Type exports
+export type AuthActivityEvent =
+  | 'LOGIN'
+  | 'LOGIN_FAILED'
+  | 'LOGOUT'
+  | 'LOGOUT_ALL'
+  | 'REGISTER'
+  | 'MFA_CHALLENGE'
+  | 'MFA_SUCCESS'
+  | 'MFA_FAILURE'
+  | 'PASSWORD_RESET_REQUEST'
+  | 'PASSWORD_RESET_COMPLETE'
+  | 'EMAIL_VERIFY'
+  | 'TOKEN_REFRESH';
+
+export type AuthActivityStatus = 'success' | 'failure' | 'blocked';
+
+// Enum objects (for runtime use)
+export const AuthActivityEvent = {
+  LOGIN: 'LOGIN' as const,
+  LOGIN_FAILED: 'LOGIN_FAILED' as const,
+  LOGOUT: 'LOGOUT' as const,
+  LOGOUT_ALL: 'LOGOUT_ALL' as const,
+  REGISTER: 'REGISTER' as const,
+  MFA_CHALLENGE: 'MFA_CHALLENGE' as const,
+  MFA_SUCCESS: 'MFA_SUCCESS' as const,
+  MFA_FAILURE: 'MFA_FAILURE' as const,
+  PASSWORD_RESET_REQUEST: 'PASSWORD_RESET_REQUEST' as const,
+  PASSWORD_RESET_COMPLETE: 'PASSWORD_RESET_COMPLETE' as const,
+  EMAIL_VERIFY: 'EMAIL_VERIFY' as const,
+  TOKEN_REFRESH: 'TOKEN_REFRESH' as const,
+};
+
+export const AuthActivityStatus = {
+  SUCCESS: 'success' as const,
+  FAILURE: 'failure' as const,
+  BLOCKED: 'blocked' as const,
+};
+
+// Auth activity logs table
+export const authActivityLogs = pgTable(
+  'auth_activity_logs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+    username: varchar('username', { length: 255 }),
+    eventType: authActivityEventEnum('event_type').notNull(),
+    loginType: varchar('login_type', { length: 50 }),
+    status: authActivityStatusEnum('status').notNull(),
+    attempts: integer('attempts').default(1).notNull(),
+    ipAddress: varchar('ip_address', { length: 45 }),
+    userAgent: text('user_agent'),
+    location: varchar('location', { length: 255 }),
+    metadata: jsonb('metadata'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => ({
+    userIdCreatedAtIdx: index('auth_activity_logs_user_id_created_at_idx').on(
+      table.userId,
+      table.createdAt,
+    ),
+    eventTypeCreatedAtIdx: index('auth_activity_logs_event_type_created_at_idx').on(
+      table.eventType,
+      table.createdAt,
+    ),
+    ipAddressCreatedAtIdx: index('auth_activity_logs_ip_address_created_at_idx').on(
+      table.ipAddress,
+      table.createdAt,
+    ),
+    statusCreatedAtIdx: index('auth_activity_logs_status_created_at_idx').on(
+      table.status,
+      table.createdAt,
+    ),
+  }),
+);
+
+// Page activity logs table
+export const pageActivityLogs = pgTable(
+  'page_activity_logs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+    method: varchar('method', { length: 10 }).notNull(),
+    path: varchar('path', { length: 2048 }).notNull(),
+    routeName: varchar('route_name', { length: 255 }),
+    statusCode: integer('status_code').notNull(),
+    responseTime: integer('response_time'),
+    ipAddress: varchar('ip_address', { length: 45 }),
+    userAgent: text('user_agent'),
+    location: varchar('location', { length: 255 }),
+    referrer: varchar('referrer', { length: 2048 }),
+    metadata: jsonb('metadata'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => ({
+    pathCreatedAtIdx: index('page_activity_logs_path_created_at_idx').on(
+      table.path,
+      table.createdAt,
+    ),
+    userIdCreatedAtIdx: index('page_activity_logs_user_id_created_at_idx').on(
+      table.userId,
+      table.createdAt,
+    ),
+    createdAtIdx: index('page_activity_logs_created_at_idx').on(table.createdAt),
+  }),
+);
+
+// Activity log relations
+export const authActivityLogsRelations = relations(authActivityLogs, ({ one }) => ({
+  user: one(users, {
+    fields: [authActivityLogs.userId],
+    references: [users.id],
+  }),
+}));
+
+export const pageActivityLogsRelations = relations(pageActivityLogs, ({ one }) => ({
+  user: one(users, {
+    fields: [pageActivityLogs.userId],
+    references: [users.id],
   }),
 }));

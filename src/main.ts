@@ -1,9 +1,11 @@
-import { NestFactory } from '@nestjs/core';
+import { NestFactory, Reflector } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { ActivityLoggingInterceptor } from './activity-logger/interceptors/activity-logging.interceptor';
+import { ActivityLoggerService } from './activity-logger/activity-logger.service';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -29,6 +31,11 @@ async function bootstrap() {
 
   // Global prefix
   app.setGlobalPrefix('api');
+
+  // Global activity logging interceptor
+  const activityLoggerService = app.get(ActivityLoggerService);
+  const reflector = app.get(Reflector);
+  app.useGlobalInterceptors(new ActivityLoggingInterceptor(activityLoggerService, reflector));
 
   // Swagger documentation
   const config = new DocumentBuilder()
