@@ -104,6 +104,9 @@ export class AuthService {
       status: AuthActivityStatus.SUCCESS,
       ipAddress: meta?.ip,
       userAgent: meta?.userAgent,
+      metadata: {
+        reason: 'Registration successful',
+      },
     });
 
     return {
@@ -247,6 +250,9 @@ export class AuthService {
       status: AuthActivityStatus.SUCCESS,
       ipAddress: meta?.ip,
       userAgent: meta?.userAgent,
+      metadata: {
+        reason: 'Login successful',
+      },
     });
 
     return {
@@ -345,6 +351,9 @@ export class AuthService {
       status: AuthActivityStatus.SUCCESS,
       ipAddress: meta?.ip,
       userAgent: meta?.userAgent,
+      metadata: {
+        reason: 'Email verified successfully',
+      },
     });
 
     return { message: 'Email verified successfully' };
@@ -440,6 +449,9 @@ export class AuthService {
       status: AuthActivityStatus.SUCCESS,
       ipAddress: meta?.ip,
       userAgent: meta?.userAgent,
+      metadata: {
+        reason: 'Password reset request successful',
+      },
     });
 
     return {
@@ -502,6 +514,9 @@ export class AuthService {
       status: AuthActivityStatus.SUCCESS,
       ipAddress: meta?.ip,
       userAgent: meta?.userAgent,
+      metadata: {
+        reason: 'Password reset successful',
+      },
     });
 
     return { message: 'Password reset successfully' };
@@ -564,6 +579,9 @@ export class AuthService {
       status: AuthActivityStatus.SUCCESS,
       ipAddress: meta?.ip,
       userAgent: meta?.userAgent,
+      metadata: {
+        reason: 'Tokens refreshed successfully',
+      },
     });
 
     return {
@@ -603,6 +621,9 @@ export class AuthService {
       status: AuthActivityStatus.SUCCESS,
       ipAddress: meta?.ip,
       userAgent: meta?.userAgent,
+      metadata: {
+        reason: 'Logged out successfully',
+      },
     });
 
     return { message: 'Logged out successfully' };
@@ -627,6 +648,9 @@ export class AuthService {
       status: AuthActivityStatus.SUCCESS,
       ipAddress: meta?.ip,
       userAgent: meta?.userAgent,
+      metadata: {
+        reason: 'Logged out from all devices successfully',
+      },
     });
 
     return { message: 'Logged out from all devices successfully' };
