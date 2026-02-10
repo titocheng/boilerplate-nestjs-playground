@@ -1,13 +1,12 @@
-import { Injectable, Inject } from '@nestjs/common';
-import { eq, and, inArray } from 'drizzle-orm';
-import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import * as schema from '../drizzle/schema';
+import { Injectable } from '@nestjs/common';
+import { RoleRepository } from '../repositories/role.repository';
+import { PermissionRepository } from '../repositories/permission.repository';
 
 @Injectable()
 export class RbacService {
   constructor(
-    @Inject('DRIZZLE_DB')
-    private db: PostgresJsDatabase<typeof schema>,
+    private roleRepository: RoleRepository,
+    private permissionRepository: PermissionRepository,
   ) {}
 
   /**
@@ -91,58 +90,13 @@ export class RbacService {
   async getUserPermissions(userId: string, guardName: string = 'web'): Promise<Set<string>> {
     const permissions = new Set<string>();
 
-    // Get user roles
-    const userRoles = await this.db
-      .select({
-        roleId: schema.modelHasRoles.roleId,
-      })
-      .from(schema.modelHasRoles)
-      .where(
-        and(eq(schema.modelHasRoles.modelId, userId), eq(schema.modelHasRoles.modelType, 'User')),
-      );
-
-    if (userRoles.length > 0) {
-      const roleIds = userRoles.map((r) => r.roleId);
-
-      // Get permissions from roles
-      const rolePermissions = await this.db
-        .select({
-          name: schema.permissions.name,
-        })
-        .from(schema.roleHasPermissions)
-        .innerJoin(
-          schema.permissions,
-          eq(schema.roleHasPermissions.permissionId, schema.permissions.id),
-        )
-        .where(
-          and(
-            inArray(schema.roleHasPermissions.roleId, roleIds),
-            eq(schema.permissions.guardName, guardName),
-          ),
-        );
-
-      rolePermissions.forEach((p) => permissions.add(p.name));
-    }
+    // Get permissions from roles
+    const rolePermissions = await this.roleRepository.getModelPermissions(userId, 'User');
+    rolePermissions.filter(p => p.guardName === guardName).forEach((p) => permissions.add(p.name));
 
     // Get direct permissions
-    const directPermissions = await this.db
-      .select({
-        name: schema.permissions.name,
-      })
-      .from(schema.modelHasPermissions)
-      .innerJoin(
-        schema.permissions,
-        eq(schema.modelHasPermissions.permissionId, schema.permissions.id),
-      )
-      .where(
-        and(
-          eq(schema.modelHasPermissions.modelId, userId),
-          eq(schema.modelHasPermissions.modelType, 'User'),
-          eq(schema.permissions.guardName, guardName),
-        ),
-      );
-
-    directPermissions.forEach((p) => permissions.add(p.name));
+    const directPermissions = await this.permissionRepository.getModelDirectPermissions(userId, 'User');
+    directPermissions.filter(p => p.guardName === guardName).forEach((p) => permissions.add(p.name));
 
     return permissions;
   }
@@ -154,24 +108,8 @@ export class RbacService {
    * @returns Array of roles
    */
   async getUserRoles(userId: string, guardName: string = 'web') {
-    const userRoles = await this.db
-      .select({
-        id: schema.roles.id,
-        name: schema.roles.name,
-        description: schema.roles.description,
-        guardName: schema.roles.guardName,
-      })
-      .from(schema.modelHasRoles)
-      .innerJoin(schema.roles, eq(schema.modelHasRoles.roleId, schema.roles.id))
-      .where(
-        and(
-          eq(schema.modelHasRoles.modelId, userId),
-          eq(schema.modelHasRoles.modelType, 'User'),
-          eq(schema.roles.guardName, guardName),
-        ),
-      );
-
-    return userRoles;
+    const userRoles = await this.roleRepository.getModelRoles(userId, 'User');
+    return userRoles.filter(role => role.guardName === guardName);
   }
 
   /**
@@ -185,14 +123,7 @@ export class RbacService {
     roleId: string,
     modelType: string = 'User',
   ): Promise<void> {
-    await this.db
-      .insert(schema.modelHasRoles)
-      .values({
-        roleId,
-        modelId: userId,
-        modelType,
-      })
-      .onConflictDoNothing();
+    await this.roleRepository.assignToModel(roleId, userId, modelType);
   }
 
   /**
@@ -206,15 +137,7 @@ export class RbacService {
     roleId: string,
     modelType: string = 'User',
   ): Promise<void> {
-    await this.db
-      .delete(schema.modelHasRoles)
-      .where(
-        and(
-          eq(schema.modelHasRoles.roleId, roleId),
-          eq(schema.modelHasRoles.modelId, userId),
-          eq(schema.modelHasRoles.modelType, modelType),
-        ),
-      );
+    await this.roleRepository.removeFromModel(roleId, userId, modelType);
   }
 
   /**
@@ -228,14 +151,7 @@ export class RbacService {
     permissionId: string,
     modelType: string = 'User',
   ): Promise<void> {
-    await this.db
-      .insert(schema.modelHasPermissions)
-      .values({
-        permissionId,
-        modelId: userId,
-        modelType,
-      })
-      .onConflictDoNothing();
+    await this.permissionRepository.assignToModel(permissionId, userId, modelType);
   }
 
   /**
@@ -249,15 +165,7 @@ export class RbacService {
     permissionId: string,
     modelType: string = 'User',
   ): Promise<void> {
-    await this.db
-      .delete(schema.modelHasPermissions)
-      .where(
-        and(
-          eq(schema.modelHasPermissions.permissionId, permissionId),
-          eq(schema.modelHasPermissions.modelId, userId),
-          eq(schema.modelHasPermissions.modelType, modelType),
-        ),
-      );
+    await this.permissionRepository.removeFromModel(permissionId, userId, modelType);
   }
 
   /**
@@ -272,24 +180,11 @@ export class RbacService {
     modelType: string = 'User',
   ): Promise<void> {
     // Remove all existing roles
-    await this.db
-      .delete(schema.modelHasRoles)
-      .where(
-        and(
-          eq(schema.modelHasRoles.modelId, userId),
-          eq(schema.modelHasRoles.modelType, modelType),
-        ),
-      );
+    await this.roleRepository.removeAllFromModel(userId, modelType);
 
     // Assign new roles
-    if (roleIds.length > 0) {
-      await this.db.insert(schema.modelHasRoles).values(
-        roleIds.map((roleId) => ({
-          roleId,
-          modelId: userId,
-          modelType,
-        })),
-      );
+    for (const roleId of roleIds) {
+      await this.roleRepository.assignToModel(roleId, userId, modelType);
     }
   }
 }

@@ -6,29 +6,30 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
-import { DrizzleService } from '../drizzle/drizzle.service';
 import { MailService } from '../mail/mail.service';
 import { ActivityLoggerService } from '../activity-logger/activity-logger.service';
 import { AuthActivityEvent, AuthActivityStatus } from '../drizzle/schema';
 import { RequestMeta } from '../activity-logger/interfaces/activity-log.interface';
 import * as bcrypt from 'bcrypt';
 import { v4 as uuidv4 } from 'uuid';
-import { eq, and } from 'drizzle-orm';
-import {
-  users,
-  emailVerificationTokens,
-  refreshTokens,
-  passwordResetTokens,
-  mfaTokens,
-  mfaBackupCodes,
-} from '../drizzle/schema';
+import { UserRepository } from '../repositories/user.repository';
+import { RefreshTokenRepository } from '../repositories/refresh-token.repository';
+import { EmailVerificationRepository } from '../repositories/email-verification.repository';
+import { PasswordResetRepository } from '../repositories/password-reset.repository';
+import { MfaTokenRepository } from '../repositories/mfa-token.repository';
+import { MfaBackupCodeRepository } from '../repositories/mfa-backup-code.repository';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 
 @Injectable()
 export class AuthService {
   constructor(
-    private drizzle: DrizzleService,
+    private userRepository: UserRepository,
+    private refreshTokenRepository: RefreshTokenRepository,
+    private emailVerificationRepository: EmailVerificationRepository,
+    private passwordResetRepository: PasswordResetRepository,
+    private mfaTokenRepository: MfaTokenRepository,
+    private mfaBackupCodeRepository: MfaBackupCodeRepository,
     private jwtService: JwtService,
     private configService: ConfigService,
     private mailService: MailService,
@@ -39,11 +40,7 @@ export class AuthService {
     const { email, password, firstName, lastName } = registerDto;
 
     // Check if user already exists
-    const [existingUser] = await this.drizzle.db
-      .select()
-      .from(users)
-      .where(eq(users.email, email))
-      .limit(1);
+    const existingUser = await this.userRepository.findByEmail(email);
 
     if (existingUser) {
       this.activityLogger.logAuthEvent({
@@ -62,30 +59,20 @@ export class AuthService {
     const hashedPassword = await bcrypt.hash(password, 12);
 
     // Create user
-    const [user] = await this.drizzle.db
-      .insert(users)
-      .values({
-        id: uuidv4(),
-        email,
-        password: hashedPassword,
-        firstName,
-        lastName,
-      })
-      .returning({
-        id: users.id,
-        email: users.email,
-        firstName: users.firstName,
-        lastName: users.lastName,
-        isEmailVerified: users.isEmailVerified,
-        createdAt: users.createdAt,
-      });
+    const user = await this.userRepository.create({
+      id: uuidv4(),
+      email,
+      password: hashedPassword,
+      firstName,
+      lastName,
+    });
 
     // Create verification token
     const verificationToken = uuidv4();
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + 24); // 24 hours
 
-    await this.drizzle.db.insert(emailVerificationTokens).values({
+    await this.emailVerificationRepository.create({
       id: uuidv4(),
       token: verificationToken,
       email,
@@ -121,11 +108,7 @@ export class AuthService {
     const { email, password, rememberMe } = loginDto;
 
     // Find user
-    const [user] = await this.drizzle.db
-      .select()
-      .from(users)
-      .where(eq(users.email, email))
-      .limit(1);
+    const user = await this.userRepository.findByEmail(email);
 
     if (!user) {
       // Log failed login - user not found
@@ -181,7 +164,7 @@ export class AuthService {
       const expiresAt = new Date();
       expiresAt.setMinutes(expiresAt.getMinutes() + 5);
 
-      await this.drizzle.db.insert(mfaTokens).values({
+      await this.mfaTokenRepository.create({
         id: uuidv4(),
         token: mfaToken,
         userId: user.id,
@@ -195,11 +178,7 @@ export class AuthService {
       }
 
       // Check if backup codes exist
-      const backupCodesResult = await this.drizzle.db
-        .select()
-        .from(mfaBackupCodes)
-        .where(and(eq(mfaBackupCodes.userId, user.id), eq(mfaBackupCodes.used, false)))
-        .limit(1);
+      const backupCodesResult = await this.mfaBackupCodeRepository.findUnusedByUserId(user.id);
       if (backupCodesResult.length > 0) {
         mfaMethods.push('BACKUP');
       }
@@ -234,7 +213,7 @@ export class AuthService {
     const refreshTokenExpiration = new Date();
     refreshTokenExpiration.setDate(refreshTokenExpiration.getDate() + (rememberMe ? 30 : 7));
 
-    await this.drizzle.db.insert(refreshTokens).values({
+    await this.refreshTokenRepository.create({
       id: uuidv4(),
       token: hashedRefreshToken,
       userId: user.id,
@@ -272,7 +251,7 @@ export class AuthService {
   }
 
   async completeMfaLogin(userId: string, rememberMe = false) {
-    const [user] = await this.drizzle.db.select().from(users).where(eq(users.id, userId)).limit(1);
+    const user = await this.userRepository.findById(userId);
 
     if (!user) {
       throw new UnauthorizedException('User not found');
@@ -286,7 +265,7 @@ export class AuthService {
     const refreshTokenExpiration = new Date();
     refreshTokenExpiration.setDate(refreshTokenExpiration.getDate() + (rememberMe ? 30 : 7));
 
-    await this.drizzle.db.insert(refreshTokens).values({
+    await this.refreshTokenRepository.create({
       id: uuidv4(),
       token: hashedRefreshToken,
       userId: user.id,
@@ -308,11 +287,7 @@ export class AuthService {
   }
 
   async verifyEmail(token: string, meta?: RequestMeta) {
-    const [verificationToken] = await this.drizzle.db
-      .select()
-      .from(emailVerificationTokens)
-      .where(eq(emailVerificationTokens.token, token))
-      .limit(1);
+    const verificationToken = await this.emailVerificationRepository.findByToken(token);
 
     console.log(verificationToken);
 
@@ -325,23 +300,13 @@ export class AuthService {
     }
 
     // Update user
-    await this.drizzle.db
-      .update(users)
-      .set({ isEmailVerified: true })
-      .where(eq(users.email, verificationToken.email));
+    await this.userRepository.setEmailVerified(verificationToken.email, true);
 
     // Mark token as used
-    await this.drizzle.db
-      .update(emailVerificationTokens)
-      .set({ used: true })
-      .where(eq(emailVerificationTokens.token, token));
+    await this.emailVerificationRepository.markAsUsed(token);
 
     // Get user ID for logging
-    const [user] = await this.drizzle.db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.email, verificationToken.email))
-      .limit(1);
+    const user = await this.userRepository.findByEmail(verificationToken.email);
 
     // Log email verification
     this.activityLogger.logAuthEvent({
@@ -360,11 +325,7 @@ export class AuthService {
   }
 
   async resendVerification(email: string) {
-    const [user] = await this.drizzle.db
-      .select()
-      .from(users)
-      .where(eq(users.email, email))
-      .limit(1);
+    const user = await this.userRepository.findByEmail(email);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -375,18 +336,14 @@ export class AuthService {
     }
 
     // Delete old tokens
-    await this.drizzle.db
-      .delete(emailVerificationTokens)
-      .where(
-        and(eq(emailVerificationTokens.email, email), eq(emailVerificationTokens.used, false)),
-      );
+    await this.emailVerificationRepository.deleteUnusedByEmail(email);
 
     // Create new token
     const verificationToken = uuidv4();
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + 24);
 
-    await this.drizzle.db.insert(emailVerificationTokens).values({
+    await this.emailVerificationRepository.create({
       id: uuidv4(),
       token: verificationToken,
       email,
@@ -400,11 +357,7 @@ export class AuthService {
   }
 
   async forgotPassword(email: string, meta?: RequestMeta) {
-    const [user] = await this.drizzle.db
-      .select()
-      .from(users)
-      .where(eq(users.email, email))
-      .limit(1);
+    const user = await this.userRepository.findByEmail(email);
 
     // Don't reveal if user exists
     if (!user) {
@@ -422,16 +375,14 @@ export class AuthService {
     }
 
     // Delete old reset tokens
-    await this.drizzle.db
-      .delete(passwordResetTokens)
-      .where(and(eq(passwordResetTokens.userId, user.id), eq(passwordResetTokens.used, false)));
+    await this.passwordResetRepository.deleteUnusedByUserId(user.id);
 
     // Create reset token
     const resetToken = uuidv4();
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + 1); // 1 hour
 
-    await this.drizzle.db.insert(passwordResetTokens).values({
+    await this.passwordResetRepository.create({
       id: uuidv4(),
       token: resetToken,
       userId: user.id,
@@ -460,11 +411,7 @@ export class AuthService {
   }
 
   async resetPassword(token: string, newPassword: string, meta?: RequestMeta) {
-    const [resetToken] = await this.drizzle.db
-      .select()
-      .from(passwordResetTokens)
-      .where(eq(passwordResetTokens.token, token))
-      .limit(1);
+    const resetToken = await this.passwordResetRepository.findByToken(token);
 
     if (!resetToken || resetToken.used) {
       throw new BadRequestException('Invalid or expired reset token');
@@ -475,11 +422,7 @@ export class AuthService {
     }
 
     // Get user email
-    const [user] = await this.drizzle.db
-      .select({ email: users.email })
-      .from(users)
-      .where(eq(users.id, resetToken.userId))
-      .limit(1);
+    const user = await this.userRepository.findById(resetToken.userId);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -489,26 +432,20 @@ export class AuthService {
     const hashedPassword = await bcrypt.hash(newPassword, 12);
 
     // Update password
-    await this.drizzle.db
-      .update(users)
-      .set({ password: hashedPassword })
-      .where(eq(users.id, resetToken.userId));
+    await this.userRepository.updatePassword(resetToken.userId, hashedPassword);
 
     // Mark token as used
-    await this.drizzle.db
-      .update(passwordResetTokens)
-      .set({ used: true })
-      .where(eq(passwordResetTokens.token, token));
+    await this.passwordResetRepository.markAsUsed(token);
 
     // Invalidate all refresh tokens
-    await this.drizzle.db.delete(refreshTokens).where(eq(refreshTokens.userId, resetToken.userId));
+    await this.refreshTokenRepository.deleteByUserId(resetToken.userId);
 
     // Send notification email
     await this.mailService.sendPasswordChangedNotification(user.email);
 
     // Log password reset completion
     this.activityLogger.logAuthEvent({
-      userId: resetToken.userId,
+      userId: user.id,
       username: user.email,
       eventType: AuthActivityEvent.PASSWORD_RESET_COMPLETE,
       status: AuthActivityStatus.SUCCESS,
@@ -534,10 +471,7 @@ export class AuthService {
     }
 
     // Find stored refresh token
-    const storedTokens = await this.drizzle.db
-      .select()
-      .from(refreshTokens)
-      .where(eq(refreshTokens.userId, payload.sub));
+    const storedTokens = await this.refreshTokenRepository.findByUserId(payload.sub);
 
     let validToken = null;
     for (const storedToken of storedTokens) {
@@ -553,7 +487,7 @@ export class AuthService {
     }
 
     // Delete old refresh token
-    await this.drizzle.db.delete(refreshTokens).where(eq(refreshTokens.id, validToken.id));
+    await this.refreshTokenRepository.deleteById(validToken.id);
 
     // Generate new tokens
     const tokens = await this.generateTokens(payload.sub, payload.email);
@@ -563,7 +497,7 @@ export class AuthService {
     const refreshTokenExpiration = new Date();
     refreshTokenExpiration.setDate(refreshTokenExpiration.getDate() + 7);
 
-    await this.drizzle.db.insert(refreshTokens).values({
+    await this.refreshTokenRepository.create({
       id: uuidv4(),
       token: hashedRefreshToken,
       userId: payload.sub,
@@ -593,22 +527,15 @@ export class AuthService {
 
   async logout(userId: string, refreshToken: string, meta?: RequestMeta) {
     // Find and delete the specific refresh token
-    const storedTokens = await this.drizzle.db
-      .select()
-      .from(refreshTokens)
-      .where(eq(refreshTokens.userId, userId));
+    const storedTokens = await this.refreshTokenRepository.findByUserId(userId);
 
     // Get user email for logging
-    const [user] = await this.drizzle.db
-      .select({ email: users.email })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const user = await this.userRepository.findById(userId);
 
     for (const storedToken of storedTokens) {
       const isValid = await bcrypt.compare(refreshToken, storedToken.token);
       if (isValid) {
-        await this.drizzle.db.delete(refreshTokens).where(eq(refreshTokens.id, storedToken.id));
+        await this.refreshTokenRepository.deleteById(storedToken.id);
         break;
       }
     }
@@ -631,14 +558,10 @@ export class AuthService {
 
   async logoutAll(userId: string, meta?: RequestMeta) {
     // Get user email for logging
-    const [user] = await this.drizzle.db
-      .select({ email: users.email })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const user = await this.userRepository.findById(userId);
 
     // Delete all refresh tokens for user
-    await this.drizzle.db.delete(refreshTokens).where(eq(refreshTokens.userId, userId));
+    await this.refreshTokenRepository.deleteByUserId(userId);
 
     // Log logout all
     this.activityLogger.logAuthEvent({

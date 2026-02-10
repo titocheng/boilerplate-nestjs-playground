@@ -1,6 +1,6 @@
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { drizzle } from 'drizzle-orm/postgres-js';
+import { drizzle, PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from './schema';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -10,7 +10,7 @@ const postgres = require('postgres');
 export class DrizzleService implements OnModuleInit, OnModuleDestroy {
   private connectionString: string;
   private client: ReturnType<typeof postgres>;
-  public db: ReturnType<typeof drizzle>;
+  public db: PostgresJsDatabase<typeof schema>;
 
   constructor(private configService: ConfigService) {
     this.connectionString = this.configService.get<string>('DATABASE_URL') || '';

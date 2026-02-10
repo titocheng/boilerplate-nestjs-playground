@@ -1,7 +1,6 @@
-import { Injectable, Inject, NotFoundException, ConflictException } from '@nestjs/common';
-import { eq, and, inArray } from 'drizzle-orm';
-import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import * as schema from '../../drizzle/schema';
+import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { RoleRepository } from '../../repositories/role.repository';
+import { PermissionRepository } from '../../repositories/permission.repository';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { randomUUID } from 'crypto';
@@ -9,87 +8,60 @@ import { randomUUID } from 'crypto';
 @Injectable()
 export class RolesService {
   constructor(
-    @Inject('DRIZZLE_DB')
-    private db: PostgresJsDatabase<typeof schema>,
+    private roleRepository: RoleRepository,
+    private permissionRepository: PermissionRepository,
   ) {}
 
   async create(createRoleDto: CreateRoleDto) {
     const { name, guardName = 'web', description } = createRoleDto;
 
     // Check if role already exists
-    const existing = await this.db
-      .select()
-      .from(schema.roles)
-      .where(and(eq(schema.roles.name, name.toLowerCase()), eq(schema.roles.guardName, guardName)))
-      .limit(1);
+    const existing = await this.roleRepository.findByName(name, guardName);
 
-    if (existing.length > 0) {
+    if (existing) {
       throw new ConflictException(`Role '${name}' already exists`);
     }
 
     const roleId = randomUUID();
-    const now = new Date();
 
-    await this.db.insert(schema.roles).values({
+    await this.roleRepository.create({
       id: roleId,
-      name: name.toLowerCase(),
+      name,
       guardName,
       description,
-      createdAt: now,
-      updatedAt: now,
     });
 
     return this.findOne(roleId);
   }
 
   async findAll(guardName: string = 'web') {
-    return await this.db
-      .select()
-      .from(schema.roles)
-      .where(eq(schema.roles.guardName, guardName))
-      .orderBy(schema.roles.name);
+    return await this.roleRepository.findAll(guardName);
   }
 
   async findOne(id: string) {
-    const role = await this.db.select().from(schema.roles).where(eq(schema.roles.id, id)).limit(1);
+    const role = await this.roleRepository.findById(id);
 
-    if (role.length === 0) {
+    if (!role) {
       throw new NotFoundException(`Role with ID '${id}' not found`);
     }
 
-    return role[0];
+    return role;
   }
 
   async findByName(name: string, guardName: string = 'web') {
-    const role = await this.db
-      .select()
-      .from(schema.roles)
-      .where(and(eq(schema.roles.name, name.toLowerCase()), eq(schema.roles.guardName, guardName)))
-      .limit(1);
+    const role = await this.roleRepository.findByName(name, guardName);
 
-    if (role.length === 0) {
+    if (!role) {
       throw new NotFoundException(`Role '${name}' not found`);
     }
 
-    return role[0];
+    return role;
   }
 
   async update(id: string, updateRoleDto: UpdateRoleDto) {
     await this.findOne(id); // Verify role exists
 
-    const updateData: any = {
-      updatedAt: new Date(),
-    };
-
-    if (updateRoleDto.name) {
-      updateData.name = updateRoleDto.name.toLowerCase();
-    }
-
-    if (updateRoleDto.description !== undefined) {
-      updateData.description = updateRoleDto.description;
-    }
-
-    await this.db.update(schema.roles).set(updateData).where(eq(schema.roles.id, id));
+    await this.roleRepository.update(id, updateRoleDto);
 
     return this.findOne(id);
   }
@@ -98,7 +70,7 @@ export class RolesService {
     const role = await this.findOne(id);
     const roleName = role.name;
 
-    await this.db.delete(schema.roles).where(eq(schema.roles.id, id));
+    await this.roleRepository.delete(id);
 
     return { message: `Role '${roleName}' deleted successfully` };
   }
@@ -107,52 +79,19 @@ export class RolesService {
     await this.findOne(roleId); // Verify role exists
 
     // Verify all permissions exist
-    const permissions = await this.db
-      .select()
-      .from(schema.permissions)
-      .where(inArray(schema.permissions.id, permissionIds));
+    const permissions = await this.permissionRepository.findByIds(permissionIds);
 
     if (permissions.length !== permissionIds.length) {
       throw new NotFoundException('One or more permissions not found');
     }
 
-    // Remove existing permissions
-    await this.db
-      .delete(schema.roleHasPermissions)
-      .where(eq(schema.roleHasPermissions.roleId, roleId));
-
-    // Assign new permissions
-    if (permissionIds.length > 0) {
-      await this.db.insert(schema.roleHasPermissions).values(
-        permissionIds.map((permissionId) => ({
-          roleId,
-          permissionId,
-        })),
-      );
-    }
+    // Assign permissions (removes existing)
+    await this.roleRepository.assignPermissions(roleId, permissionIds);
 
     return this.getRoleWithPermissions(roleId);
   }
 
   async getRoleWithPermissions(roleId: string) {
-    const role = await this.findOne(roleId);
-
-    const permissions = await this.db
-      .select({
-        id: schema.permissions.id,
-        name: schema.permissions.name,
-        description: schema.permissions.description,
-      })
-      .from(schema.roleHasPermissions)
-      .innerJoin(
-        schema.permissions,
-        eq(schema.roleHasPermissions.permissionId, schema.permissions.id),
-      )
-      .where(eq(schema.roleHasPermissions.roleId, roleId));
-
-    return {
-      ...role,
-      permissions,
-    };
+    return await this.roleRepository.getRoleWithPermissions(roleId);
   }
 }

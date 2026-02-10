@@ -5,11 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DrizzleService } from '../drizzle/drizzle.service';
 import { TotpService } from './totp.service';
 import { BackupCodesService } from './backup-codes.service';
-import { users, mfaTokens, mfaVerificationAttempts } from '../drizzle/schema';
-import { eq, and, gte } from 'drizzle-orm';
+import { UserRepository } from '../repositories/user.repository';
+import { MfaTokenRepository } from '../repositories/mfa-token.repository';
+import { MfaVerificationAttemptRepository } from '../repositories/mfa-verification-attempt.repository';
 import { v4 as uuidv4 } from 'uuid';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
@@ -19,7 +19,9 @@ import { MfaMethod } from '../drizzle/schema';
 @Injectable()
 export class MfaService {
   constructor(
-    private drizzle: DrizzleService,
+    private userRepository: UserRepository,
+    private mfaTokenRepository: MfaTokenRepository,
+    private mfaVerificationAttemptRepository: MfaVerificationAttemptRepository,
     private totpService: TotpService,
     private backupCodesService: BackupCodesService,
     private configService: ConfigService,
@@ -29,15 +31,7 @@ export class MfaService {
    * Get MFA status for a user
    */
   async getMfaStatus(userId: string) {
-    const [user] = await this.drizzle.db
-      .select({
-        mfaEnabled: users.mfaEnabled,
-        mfaMethod: users.mfaMethod,
-        totpVerified: users.totpVerified,
-      })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const user = await this.userRepository.getMfaFieldsById(userId);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -57,15 +51,7 @@ export class MfaService {
    * Initialize TOTP setup - returns QR code and secret
    */
   async setupTotp(userId: string) {
-    const [user] = await this.drizzle.db
-      .select({
-        email: users.email,
-        mfaEnabled: users.mfaEnabled,
-        totpVerified: users.totpVerified,
-      })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const user = await this.userRepository.getMfaFieldsById(userId);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -76,13 +62,10 @@ export class MfaService {
     const encryptedSecret = this.totpService.encryptSecret(secret);
 
     // Store encrypted secret (not verified yet)
-    await this.drizzle.db
-      .update(users)
-      .set({
-        totpSecret: encryptedSecret,
-        totpVerified: false,
-      })
-      .where(eq(users.id, userId));
+    await this.userRepository.setMfaSettings(userId, {
+      totpSecret: encryptedSecret,
+      totpVerified: false,
+    });
 
     // Generate QR code
     const qrCodeDataUrl = await this.totpService.generateQRCode(user.email, secret);
@@ -108,14 +91,7 @@ export class MfaService {
    * Verify TOTP setup and enable MFA
    */
   async verifyTotpSetup(userId: string, code: string) {
-    const [user] = await this.drizzle.db
-      .select({
-        totpSecret: users.totpSecret,
-        totpVerified: users.totpVerified,
-      })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const user = await this.userRepository.getMfaFieldsById(userId);
 
     if (!user || !user.totpSecret) {
       throw new BadRequestException('TOTP not initialized. Please run setup first.');
@@ -134,14 +110,11 @@ export class MfaService {
     }
 
     // Enable TOTP MFA
-    await this.drizzle.db
-      .update(users)
-      .set({
-        mfaEnabled: true,
-        mfaMethod: 'TOTP',
-        totpVerified: true,
-      })
-      .where(eq(users.id, userId));
+    await this.userRepository.setMfaSettings(userId, {
+      mfaEnabled: true,
+      mfaMethod: 'TOTP',
+      totpVerified: true,
+    });
 
     // Generate backup codes
     const backupCodes = await this.backupCodesService.generateBackupCodes(userId);
@@ -157,15 +130,7 @@ export class MfaService {
    * Verify TOTP code during login
    */
   async verifyTotp(userId: string, code: string): Promise<boolean> {
-    const [user] = await this.drizzle.db
-      .select({
-        totpSecret: users.totpSecret,
-        totpVerified: users.totpVerified,
-        mfaEnabled: users.mfaEnabled,
-      })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const user = await this.userRepository.getMfaFieldsById(userId);
 
     if (!user || !user.totpSecret || !user.totpVerified || !user.mfaEnabled) {
       return false;
@@ -179,7 +144,7 @@ export class MfaService {
    * Generate new backup codes (requires password confirmation)
    */
   async generateBackupCodes(userId: string, password: string) {
-    const [user] = await this.drizzle.db.select().from(users).where(eq(users.id, userId)).limit(1);
+    const user = await this.userRepository.findById(userId);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -209,7 +174,7 @@ export class MfaService {
    * Disable MFA (requires password and optional MFA code)
    */
   async disableMfa(userId: string, password: string, mfaCode?: string) {
-    const [user] = await this.drizzle.db.select().from(users).where(eq(users.id, userId)).limit(1);
+    const user = await this.userRepository.findById(userId);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -231,16 +196,13 @@ export class MfaService {
     }
 
     // Disable MFA
-    await this.drizzle.db
-      .update(users)
-      .set({
-        mfaEnabled: false,
-        mfaMethod: 'NONE',
-        totpSecret: null,
-        totpVerified: false,
-        emailMfaEnabled: false,
-      })
-      .where(eq(users.id, userId));
+    await this.userRepository.setMfaSettings(userId, {
+      mfaEnabled: false,
+      mfaMethod: 'NONE',
+      totpSecret: null,
+      totpVerified: false,
+      emailMfaEnabled: false,
+    });
 
     // Delete backup codes
     await this.backupCodesService.deleteAllBackupCodes(userId);
@@ -260,7 +222,7 @@ export class MfaService {
     const expiresAt = new Date();
     expiresAt.setMinutes(expiresAt.getMinutes() + expiryMinutes);
 
-    await this.drizzle.db.insert(mfaTokens).values({
+    await this.mfaTokenRepository.create({
       id: crypto.randomUUID(),
       token,
       userId,
@@ -274,21 +236,14 @@ export class MfaService {
    * Verify MFA token and get user ID
    */
   async verifyMfaToken(token: string): Promise<string | null> {
-    const [mfaToken] = await this.drizzle.db
-      .select()
-      .from(mfaTokens)
-      .where(eq(mfaTokens.token, token))
-      .limit(1);
+    const mfaToken = await this.mfaTokenRepository.findByToken(token);
 
     if (!mfaToken || mfaToken.used || new Date() > mfaToken.expiresAt) {
       return null;
     }
 
     // Mark as used
-    await this.drizzle.db
-      .update(mfaTokens)
-      .set({ used: true })
-      .where(eq(mfaTokens.id, mfaToken.id));
+    await this.mfaTokenRepository.markAsUsed(token);
 
     return mfaToken.userId;
   }
@@ -303,7 +258,7 @@ export class MfaService {
     ipAddress?: string,
     userAgent?: string,
   ) {
-    await this.drizzle.db.insert(mfaVerificationAttempts).values({
+    await this.mfaVerificationAttemptRepository.create({
       id: crypto.randomUUID(),
       userId,
       attemptType,
@@ -323,18 +278,12 @@ export class MfaService {
     const since = new Date();
     since.setMinutes(since.getMinutes() - lockoutMinutes);
 
-    const failedAttemptsResult = await this.drizzle.db
-      .select()
-      .from(mfaVerificationAttempts)
-      .where(
-        and(
-          eq(mfaVerificationAttempts.userId, userId),
-          eq(mfaVerificationAttempts.success, false),
-          gte(mfaVerificationAttempts.createdAt, since),
-        ),
-      );
+    const failedAttemptsResult = await this.mfaVerificationAttemptRepository.findByUserId(userId);
 
-    const failedAttempts = failedAttemptsResult.length;
+    // Filter for recent failed attempts
+    const failedAttempts = failedAttemptsResult.filter(
+      (attempt) => !attempt.success && attempt.createdAt >= since,
+    ).length;
 
     return failedAttempts >= maxAttempts;
   }
@@ -343,36 +292,26 @@ export class MfaService {
    * Reset MFA for a user (admin function)
    */
   async resetUserMfa(userId: string) {
-    const [user] = await this.drizzle.db
-      .select({
-        id: users.id,
-        email: users.email,
-      })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const user = await this.userRepository.findById(userId);
 
     if (!user) {
       throw new NotFoundException('User not found');
     }
 
     // Disable MFA
-    await this.drizzle.db
-      .update(users)
-      .set({
-        mfaEnabled: false,
-        mfaMethod: 'NONE',
-        totpSecret: null,
-        totpVerified: false,
-        emailMfaEnabled: false,
-      })
-      .where(eq(users.id, userId));
+    await this.userRepository.setMfaSettings(userId, {
+      mfaEnabled: false,
+      mfaMethod: 'NONE',
+      totpSecret: null,
+      totpVerified: false,
+      emailMfaEnabled: false,
+    });
 
     // Delete backup codes
     await this.backupCodesService.deleteAllBackupCodes(userId);
 
     // Delete any pending MFA tokens
-    await this.drizzle.db.delete(mfaTokens).where(eq(mfaTokens.userId, userId));
+    await this.mfaTokenRepository.deleteByUserId(userId);
 
     return {
       message: `MFA has been reset for user ${user.email}`,

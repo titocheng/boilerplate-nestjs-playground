@@ -4,11 +4,11 @@ import {
   BadRequestException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { DrizzleService } from '../drizzle/drizzle.service';
 import { MailService } from '../mail/mail.service';
 import * as bcrypt from 'bcrypt';
-import { eq, or, ilike, and, desc } from 'drizzle-orm';
-import { users, refreshTokens, mfaBackupCodes } from '../drizzle/schema';
+import { UserRepository } from '../repositories/user.repository';
+import { RefreshTokenRepository } from '../repositories/refresh-token.repository';
+import { MfaBackupCodeRepository } from '../repositories/mfa-backup-code.repository';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { UpdateUserAdminDto } from './dto/update-user-admin.dto';
@@ -16,25 +16,14 @@ import { UpdateUserAdminDto } from './dto/update-user-admin.dto';
 @Injectable()
 export class UsersService {
   constructor(
-    private drizzle: DrizzleService,
+    private userRepository: UserRepository,
+    private refreshTokenRepository: RefreshTokenRepository,
+    private mfaBackupCodeRepository: MfaBackupCodeRepository,
     private mailService: MailService,
   ) {}
 
   async getProfile(userId: string) {
-    const [user] = await this.drizzle.db
-      .select({
-        id: users.id,
-        email: users.email,
-        firstName: users.firstName,
-        lastName: users.lastName,
-        isEmailVerified: users.isEmailVerified,
-        isActive: users.isActive,
-        createdAt: users.createdAt,
-        updatedAt: users.updatedAt,
-      })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const user = await this.userRepository.getProfileById(userId);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -44,18 +33,7 @@ export class UsersService {
   }
 
   async updateProfile(userId: string, updateProfileDto: UpdateProfileDto) {
-    const [user] = await this.drizzle.db
-      .update(users)
-      .set({ ...updateProfileDto, updatedAt: new Date() })
-      .where(eq(users.id, userId))
-      .returning({
-        id: users.id,
-        email: users.email,
-        firstName: users.firstName,
-        lastName: users.lastName,
-        isEmailVerified: users.isEmailVerified,
-        updatedAt: users.updatedAt,
-      });
+    const user = await this.userRepository.updateById(userId, updateProfileDto);
 
     return {
       message: 'Profile updated successfully',
@@ -64,7 +42,7 @@ export class UsersService {
   }
 
   async changePassword(userId: string, changePasswordDto: ChangePasswordDto) {
-    const [user] = await this.drizzle.db.select().from(users).where(eq(users.id, userId)).limit(1);
+    const user = await this.userRepository.findById(userId);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -81,10 +59,7 @@ export class UsersService {
     const hashedPassword = await bcrypt.hash(changePasswordDto.newPassword, 12);
 
     // Update password
-    await this.drizzle.db
-      .update(users)
-      .set({ password: hashedPassword })
-      .where(eq(users.id, userId));
+    await this.userRepository.updatePassword(userId, hashedPassword);
 
     // Send notification email
     // await this.mailService.sendPasswordChangedNotification(user.email);
@@ -93,7 +68,7 @@ export class UsersService {
   }
 
   async deleteAccount(userId: string, password: string) {
-    const [user] = await this.drizzle.db.select().from(users).where(eq(users.id, userId)).limit(1);
+    const user = await this.userRepository.findById(userId);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -107,78 +82,28 @@ export class UsersService {
     }
 
     // Delete user (cascade will delete related records)
-    await this.drizzle.db.delete(users).where(eq(users.id, userId));
+    await this.userRepository.delete(userId);
 
     return { message: 'Account deleted successfully' };
   }
 
   // Admin methods
   async getAllUsers(page = 1, limit = 10, search?: string) {
-    const skip = (page - 1) * limit;
-
-    const whereCondition = search
-      ? or(
-          ilike(users.email, `%${search}%`),
-          ilike(users.firstName, `%${search}%`),
-          ilike(users.lastName, `%${search}%`),
-        )
-      : undefined;
-
-    const [usersList, totalResult] = await Promise.all([
-      this.drizzle.db
-        .select({
-          id: users.id,
-          email: users.email,
-          firstName: users.firstName,
-          lastName: users.lastName,
-          isEmailVerified: users.isEmailVerified,
-          isActive: users.isActive,
-          createdAt: users.createdAt,
-          updatedAt: users.updatedAt,
-        })
-        .from(users)
-        .where(whereCondition)
-        .limit(limit)
-        .offset(skip)
-        .orderBy(desc(users.createdAt)),
-      whereCondition
-        ? this.drizzle.db
-            .select()
-            .from(users)
-            .where(whereCondition)
-            .then((r) => r.length)
-        : this.drizzle.db
-            .select()
-            .from(users)
-            .then((r) => r.length),
-    ]);
+    const result = await this.userRepository.findAll({ page, limit, search });
 
     return {
-      users: usersList,
+      users: result.users,
       pagination: {
-        total: totalResult,
+        total: result.total,
         page,
         limit,
-        totalPages: Math.ceil(totalResult / limit),
+        totalPages: Math.ceil(result.total / limit),
       },
     };
   }
 
   async getUserById(userId: string) {
-    const [user] = await this.drizzle.db
-      .select({
-        id: users.id,
-        email: users.email,
-        firstName: users.firstName,
-        lastName: users.lastName,
-        isEmailVerified: users.isEmailVerified,
-        isActive: users.isActive,
-        createdAt: users.createdAt,
-        updatedAt: users.updatedAt,
-      })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const user = await this.userRepository.getProfileById(userId);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -188,19 +113,7 @@ export class UsersService {
   }
 
   async updateUser(userId: string, updateUserDto: UpdateUserAdminDto) {
-    const [user] = await this.drizzle.db
-      .update(users)
-      .set({ ...updateUserDto, updatedAt: new Date() })
-      .where(eq(users.id, userId))
-      .returning({
-        id: users.id,
-        email: users.email,
-        firstName: users.firstName,
-        lastName: users.lastName,
-        isEmailVerified: users.isEmailVerified,
-        isActive: users.isActive,
-        updatedAt: users.updatedAt,
-      });
+    const user = await this.userRepository.updateById(userId, updateUserDto);
 
     return {
       message: 'User updated successfully',
@@ -209,18 +122,10 @@ export class UsersService {
   }
 
   async deactivateUser(userId: string) {
-    const [user] = await this.drizzle.db
-      .update(users)
-      .set({ isActive: false })
-      .where(eq(users.id, userId))
-      .returning({
-        id: users.id,
-        email: users.email,
-        isActive: users.isActive,
-      });
+    const user = await this.userRepository.deactivate(userId);
 
     // Invalidate all refresh tokens
-    await this.drizzle.db.delete(refreshTokens).where(eq(refreshTokens.userId, userId));
+    await this.refreshTokenRepository.deleteByUserId(userId);
 
     return {
       message: 'User deactivated successfully',
@@ -229,35 +134,20 @@ export class UsersService {
   }
 
   async deleteUser(userId: string) {
-    await this.drizzle.db.delete(users).where(eq(users.id, userId));
+    await this.userRepository.delete(userId);
 
     return { message: 'User deleted successfully' };
   }
 
   // Admin MFA Management
   async getUserMfaStatus(userId: string) {
-    const [user] = await this.drizzle.db
-      .select({
-        id: users.id,
-        email: users.email,
-        mfaEnabled: users.mfaEnabled,
-        mfaMethod: users.mfaMethod,
-        totpVerified: users.totpVerified,
-        emailMfaEnabled: users.emailMfaEnabled,
-      })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const user = await this.userRepository.getMfaFieldsById(userId);
 
     if (!user) {
       throw new NotFoundException('User not found');
     }
 
-    const backupCodesResult = await this.drizzle.db
-      .select()
-      .from(mfaBackupCodes)
-      .where(and(eq(mfaBackupCodes.userId, userId), eq(mfaBackupCodes.used, false)));
-    const backupCodesCount = backupCodesResult.length;
+    const backupCodesCount = await this.mfaBackupCodeRepository.countUnusedByUserId(userId);
 
     return {
       ...user,
@@ -266,14 +156,7 @@ export class UsersService {
   }
 
   async resetUserMfa(userId: string) {
-    const [user] = await this.drizzle.db
-      .select({
-        email: users.email,
-        mfaEnabled: users.mfaEnabled,
-      })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const user = await this.userRepository.getMfaFieldsById(userId);
 
     if (!user) {
       throw new NotFoundException('User not found');
@@ -284,19 +167,16 @@ export class UsersService {
     }
 
     // Disable MFA
-    await this.drizzle.db
-      .update(users)
-      .set({
-        mfaEnabled: false,
-        mfaMethod: 'NONE',
-        totpSecret: null,
-        totpVerified: false,
-        emailMfaEnabled: false,
-      })
-      .where(eq(users.id, userId));
+    await this.userRepository.setMfaSettings(userId, {
+      mfaEnabled: false,
+      mfaMethod: 'NONE',
+      totpSecret: null,
+      totpVerified: false,
+      emailMfaEnabled: false,
+    });
 
     // Delete backup codes
-    await this.drizzle.db.delete(mfaBackupCodes).where(eq(mfaBackupCodes.userId, userId));
+    await this.mfaBackupCodeRepository.deleteByUserId(userId);
 
     // Send notification email
     await this.mailService.sendMfaResetNotification(user.email);

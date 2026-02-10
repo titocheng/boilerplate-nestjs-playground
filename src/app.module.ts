@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
 import { DrizzleModule } from './drizzle/drizzle.module';
+import { RepositoriesModule } from './repositories/repositories.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { MailModule } from './mail/mail.module';
@@ -25,6 +26,7 @@ import configuration from './config/configuration';
     ]),
     ScheduleModule.forRoot(),
     DrizzleModule,
+    RepositoriesModule,
     AuthModule,
     UsersModule,
     MailModule,
