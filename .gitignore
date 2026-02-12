@@ -42,4 +42,4 @@ lerna-debug.log*
 # Prisma
 /prisma/migrations
 
-*.md
+/md
