@@ -25,6 +25,7 @@
     "seed:rbac": "ts-node src/rbac/seeds/rbac.seed.ts",
     "seed:users": "ts-node src/rbac/seeds/users.seed.ts",
     "seed:migrate-roles": "ts-node src/rbac/seeds/migrate-legacy-roles.seed.ts",
+    "seed:fresh": "ts-node src/seeds/clean-database.seed.ts",
     "seed:all": "npm run seed:rbac && npm run seed:users"
   },
   "dependencies": {

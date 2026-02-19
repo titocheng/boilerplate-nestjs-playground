@@ -29,7 +29,12 @@ export class UsersService {
       throw new NotFoundException('User not found');
     }
 
-    return user;
+    return {
+      data: {
+        user,
+      },
+      message: 'Profile retrieved successfully',
+    };
   }
 
   async updateProfile(userId: string, updateProfileDto: UpdateProfileDto) {

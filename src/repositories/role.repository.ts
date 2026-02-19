@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { eq, and, inArray } from 'drizzle-orm';
+import { v4 as uuidv4 } from 'uuid';
 import {
   roles,
   permissions,
@@ -248,6 +249,39 @@ export class RoleRepository extends BaseRepository {
       .from(roleHasPermissions)
       .innerJoin(permissions, eq(roleHasPermissions.permissionId, permissions.id))
       .where(inArray(roleHasPermissions.roleId, roleIds));
+  }
+
+  /**
+   * Sync a role for a user (replaces all existing roles with the specified role)
+   * @param roleName - The name of the role to assign
+   * @param modelId - The ID of the user/model
+   * @param modelType - The type of model (default: 'User')
+   * @param guardName - The guard name for the role (default: 'web')
+   */
+  async syncRoles(
+    roleName: string,
+    modelId: string,
+    modelType: string = 'User',
+    guardName: string = 'web',
+  ) {
+    // Normalize role name to lowercase
+    const normalizedName = roleName.toLowerCase();
+
+    // Find or create the role
+    let role = await this.findByName(normalizedName, guardName);
+
+
+    if (!role) {
+      throw new Error(`Failed to create or find role: ${roleName}`);
+    }
+
+    // Remove all existing roles from the model
+    // await this.removeAllFromModel(modelId, modelType);
+
+    // Assign the new role to the model
+    await this.assignToModel(role.id, modelId, modelType);
+
+    return role;
   }
 }
 

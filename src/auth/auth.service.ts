@@ -20,6 +20,8 @@ import { MfaTokenRepository } from '../repositories/mfa-token.repository';
 import { MfaBackupCodeRepository } from '../repositories/mfa-backup-code.repository';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { RbacService } from '../rbac/rbac.service';
+import { Roles } from '../rbac/constants/roles';
 
 @Injectable()
 export class AuthService {
@@ -34,6 +36,7 @@ export class AuthService {
     private configService: ConfigService,
     private mailService: MailService,
     private activityLogger: ActivityLoggerService,
+    private rbacService: RbacService,
   ) {}
 
   async register(registerDto: RegisterDto, meta?: RequestMeta) {
@@ -67,6 +70,8 @@ export class AuthService {
       lastName,
     });
 
+    await this.syncRoles(Roles.USER, user.id);
+
     // Create verification token
     const verificationToken = uuidv4();
     const expiresAt = new Date();
@@ -96,11 +101,14 @@ export class AuthService {
       },
     });
 
+    const loginResponse = await this.login({ email, password }, meta);
+
     return {
       message: 'Registration successful. Please check your email to verify your account.',
       data: {
         user,
       },
+      ...loginResponse,
     };
   }
 
@@ -236,14 +244,16 @@ export class AuthService {
 
     return {
       message: 'Login successful',
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
       data: {
+        tokens: {
+          accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken,
+        },
         user: {
           id: user.id,
           email: user.email,
-          firstName: user.firstName,
-          lastName: user.lastName,
+          firstName: user.firstName || '',
+          lastName: user.lastName || '',
           isEmailVerified: user.isEmailVerified,
         },
       },
@@ -594,5 +604,11 @@ export class AuthService {
     });
 
     return { accessToken, refreshToken };
+  }
+
+  private async syncRoles(role: string, userId: string) {
+    await this.rbacService.syncRoles(role, userId);
+
+    return { message: 'Roles synced successfully' };
   }
 }

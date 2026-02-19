@@ -187,4 +187,8 @@ export class RbacService {
       await this.roleRepository.assignToModel(roleId, userId, modelType);
     }
   }
+
+  async syncRoles(role: string, userId: string) {
+    await this.roleRepository.syncRoles(role, userId);
+  }
 }
