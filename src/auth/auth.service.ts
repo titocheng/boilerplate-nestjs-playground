@@ -22,6 +22,7 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { RbacService } from '../rbac/rbac.service';
 import { Roles } from '../rbac/constants/roles';
+import { RoleRepository } from '../repositories/role.repository';
 
 @Injectable()
 export class AuthService {
@@ -37,6 +38,7 @@ export class AuthService {
     private mailService: MailService,
     private activityLogger: ActivityLoggerService,
     private rbacService: RbacService,
+    private roleRepository: RoleRepository,
   ) {}
 
   async register(registerDto: RegisterDto, meta?: RequestMeta) {
@@ -242,6 +244,8 @@ export class AuthService {
       },
     });
 
+    const role = await this.roleRepository.getModelRoles(user.id);
+    
     return {
       message: 'Login successful',
       data: {
@@ -255,6 +259,7 @@ export class AuthService {
           firstName: user.firstName || '',
           lastName: user.lastName || '',
           isEmailVerified: user.isEmailVerified,
+          role: role[0].name,
         },
       },
     };
