@@ -97,8 +97,8 @@ export class MfaController {
   @ApiOperation({ summary: 'Disable MFA for your account' })
   @ApiResponse({ status: 200, description: 'MFA disabled' })
   @ApiResponse({ status: 401, description: 'Invalid credentials' })
-  async disableMfa(@CurrentUser('id') userId: string, @Body() disableDto: DisableMfaDto) {
-    return this.mfaService.disableMfa(userId, disableDto.password, disableDto.mfaCode);
+  async disableMfa(@CurrentUser('id') userId: string) {
+    return this.mfaService.disableMfa(userId);
   }
 
   @Public()

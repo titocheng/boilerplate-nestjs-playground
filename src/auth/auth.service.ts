@@ -260,6 +260,7 @@ export class AuthService {
           lastName: user.lastName || '',
           isEmailVerified: user.isEmailVerified,
           role: role[0].name,
+          mfaEnabled: user.mfaEnabled,
         },
       },
     };
@@ -286,17 +287,25 @@ export class AuthService {
       userId: user.id,
       expiresAt: refreshTokenExpiration,
     });
+    
+    const role = await this.roleRepository.getModelRoles(user.id);
 
     return {
       message: 'Login successful',
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        isEmailVerified: user.isEmailVerified,
+      data: {
+        tokens: {
+          accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken,
+        },
+        user: {
+          id: user.id,
+          email: user.email,
+          firstName: user.firstName || '',
+          lastName: user.lastName || '',
+          isEmailVerified: user.isEmailVerified,
+          role: role[0].name,
+          mfaEnabled: user.mfaEnabled,
+        },
       },
     };
   }

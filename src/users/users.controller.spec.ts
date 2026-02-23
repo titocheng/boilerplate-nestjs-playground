@@ -85,6 +85,7 @@ describe('UsersController', () => {
       const changePasswordDto: ChangePasswordDto = {
         currentPassword: 'OldPassword123!',
         newPassword: 'NewPassword123!',
+        confirmNewPassword: 'NewPassword123!',
       };
       const expectedResponse = { message: 'Password changed successfully' };
       mockUsersService.changePassword.mockResolvedValue(expectedResponse);

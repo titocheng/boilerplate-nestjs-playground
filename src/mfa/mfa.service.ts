@@ -173,26 +173,11 @@ export class MfaService {
   /**
    * Disable MFA (requires password and optional MFA code)
    */
-  async disableMfa(userId: string, password: string, mfaCode?: string) {
+  async disableMfa(userId: string) {
     const user = await this.userRepository.findById(userId);
 
     if (!user) {
       throw new NotFoundException('User not found');
-    }
-
-    // Verify password
-    const isPasswordValid = await bcrypt.compare(password, user.password);
-
-    if (!isPasswordValid) {
-      throw new UnauthorizedException('Invalid password');
-    }
-
-    // If MFA is enabled, require MFA code for extra security
-    if (user.mfaEnabled && user.mfaMethod === 'TOTP' && mfaCode) {
-      const isCodeValid = await this.verifyTotp(userId, mfaCode);
-      if (!isCodeValid) {
-        throw new UnauthorizedException('Invalid MFA code');
-      }
     }
 
     // Disable MFA
