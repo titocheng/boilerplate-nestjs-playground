@@ -57,7 +57,7 @@ export class UsersService {
     const isPasswordValid = await bcrypt.compare(changePasswordDto.currentPassword, user.password);
 
     if (!isPasswordValid) {
-      throw new UnauthorizedException('Current password is incorrect');
+      throw new UnauthorizedException({ errors: { currentPassword: 'Current password is incorrect' } });
     }
 
     // Hash new password

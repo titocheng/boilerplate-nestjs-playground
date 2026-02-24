@@ -3,13 +3,13 @@ import { IsEmail, IsNotEmpty, IsString, IsOptional, IsBoolean } from 'class-vali
 
 export class LoginDto {
   @ApiProperty({ example: 'user@example.com' })
-  @IsEmail()
-  @IsNotEmpty()
+  @IsEmail({}, { message: 'Invalid email' })
+  @IsNotEmpty({ message: 'Required field' })
   email: string;
 
   @ApiProperty({ example: 'Password123!' })
-  @IsString()
-  @IsNotEmpty()
+  @IsString({ message: 'Password must be a string' })
+  @IsNotEmpty({ message: 'Required field' })
   password: string;
 
   @ApiProperty({ example: false, required: false })

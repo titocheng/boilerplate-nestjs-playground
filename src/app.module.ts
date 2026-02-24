@@ -20,7 +20,7 @@ import configuration from './config/configuration';
     }),
     ThrottlerModule.forRoot([
       {
-        ttl: 60000,
+        ttl: 30000,
         limit: 10,
       },
     ]),
