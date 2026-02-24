@@ -121,6 +121,7 @@ describe('UsersService', () => {
       const changePasswordDto: ChangePasswordDto = {
         currentPassword: 'OldPassword123!',
         newPassword: 'NewPassword123!',
+        confirmNewPassword: 'NewPassword123!',
       };
       const mockUser = {
         id: '1',
@@ -146,6 +147,7 @@ describe('UsersService', () => {
       const changePasswordDto: ChangePasswordDto = {
         currentPassword: 'OldPassword123!',
         newPassword: 'NewPassword123!',
+        confirmNewPassword: 'NewPassword123!',
       };
       mockUserRepository.findById.mockResolvedValue(null);
 
@@ -158,6 +160,7 @@ describe('UsersService', () => {
       const changePasswordDto: ChangePasswordDto = {
         currentPassword: 'WrongPassword123!',
         newPassword: 'NewPassword123!',
+        confirmNewPassword: 'NewPassword123!',
       };
       const mockUser = {
         id: '1',
