@@ -131,7 +131,7 @@ export class AuthService {
         userAgent: meta?.userAgent,
         metadata: { reason: 'User not found' },
       });
-      throw new UnauthorizedException('Invalid credentials');
+      throw new BadRequestException({ errors: { email: 'Invalid credentials' } });
     }
 
     // Check if user is active
@@ -147,7 +147,7 @@ export class AuthService {
         userAgent: meta?.userAgent,
         metadata: { reason: 'Account deactivated' },
       });
-      throw new UnauthorizedException('Account is deactivated');
+      throw new BadRequestException({ errors: { email: 'Account is deactivated' } });
     }
 
     // Verify password
@@ -164,7 +164,7 @@ export class AuthService {
         userAgent: meta?.userAgent,
         metadata: { reason: 'Invalid password' },
       });
-      throw new UnauthorizedException('Invalid credentials');
+      throw new BadRequestException({ errors: { email: 'Invalid credentials' } });
     }
 
     // Check if MFA is enabled
@@ -270,7 +270,7 @@ export class AuthService {
     const user = await this.userRepository.findById(userId);
 
     if (!user) {
-      throw new UnauthorizedException('User not found');
+      throw new BadRequestException({ errors: { email: 'User not found' } });
     }
 
     // Generate tokens
@@ -491,7 +491,7 @@ export class AuthService {
         secret: this.configService.get('jwt.refreshSecret'),
       });
     } catch (error) {
-      throw new UnauthorizedException('Invalid refresh token');
+      throw new BadRequestException({ errors: { refreshToken: 'Invalid refresh token' } });
     }
 
     // Find stored refresh token
@@ -507,7 +507,7 @@ export class AuthService {
     }
 
     if (!validToken) {
-      throw new UnauthorizedException('Invalid refresh token');
+      throw new BadRequestException({ errors: { refreshToken: 'Invalid refresh token' } });
     }
 
     // Delete old refresh token

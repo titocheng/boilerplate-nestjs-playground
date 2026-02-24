@@ -57,7 +57,7 @@ export class UsersService {
     const isPasswordValid = await bcrypt.compare(changePasswordDto.currentPassword, user.password);
 
     if (!isPasswordValid) {
-      throw new UnauthorizedException({ errors: { currentPassword: 'Current password is incorrect' } });
+      throw new BadRequestException({ errors: { currentPassword: 'Current password is incorrect' } });
     }
 
     // Hash new password
@@ -83,7 +83,7 @@ export class UsersService {
     const isPasswordValid = await bcrypt.compare(password, user.password);
 
     if (!isPasswordValid) {
-      throw new UnauthorizedException('Password is incorrect');
+      throw new BadRequestException({ errors: { password: 'Password is incorrect' } });
     }
 
     // Delete user (cascade will delete related records)
