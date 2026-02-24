@@ -46,9 +46,9 @@ async function bootstrap() {
   app.setGlobalPrefix('api');
 
   // Global activity logging interceptor
-  // const activityLoggerService = app.get(ActivityLoggerService);
-  // const reflector = app.get(Reflector);
-  // app.useGlobalInterceptors(new ActivityLoggingInterceptor(activityLoggerService, reflector));
+  const activityLoggerService = app.get(ActivityLoggerService);
+  const reflector = app.get(Reflector);
+  app.useGlobalInterceptors(new ActivityLoggingInterceptor(activityLoggerService, reflector));
 
   // Swagger documentation
   const config = new DocumentBuilder()
