@@ -10,10 +10,11 @@ import { Permissions } from '../rbac/decorators/permissions.decorator';
 import { Permissions as Perms } from '../rbac/constants/permissions';
 import { RbacRoles } from '../rbac/decorators/rbac-roles.decorator';
 import { Roles } from '@/rbac/constants';
+import { ThrottlerGuard } from '@nestjs/throttler';
 
 @ApiTags('Activity Logger')
 @Controller('activity')
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard, ThrottlerGuard)
 @ApiBearerAuth()
 export class ActivityLoggerController {
   constructor(private readonly activityLoggerService: ActivityLoggerService) {}
@@ -162,8 +163,8 @@ export class ActivityLoggerController {
     description: 'Returns combined summary: logins, active users, top pages, failure rate, avg response time',
   })
   async getDashboard(@Query() query: AnalyticsQueryDto) {
-    const startDate = query.startDate ? new Date(query.startDate) : new Date(Date.now() - 24 * 60 * 60 * 1000); // Last 24 hours default
-    const endDate = query.endDate ? new Date(query.endDate) : new Date();
+    const startDate = query.startDate ? new Date(query.startDate) : undefined;
+    const endDate = query.endDate ? new Date(query.endDate) : undefined;
 
     const [authStats, pageStats] = await Promise.all([
       this.activityLoggerService.getAuthStats(startDate, endDate),

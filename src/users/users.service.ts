@@ -30,9 +30,7 @@ export class UsersService {
     }
 
     return {
-      data: {
-        user,
-      },
+      user,
       message: 'Profile retrieved successfully',
     };
   }

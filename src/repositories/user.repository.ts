@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { eq, or, ilike, and, desc } from 'drizzle-orm';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { eq, or, ilike, and, desc, ne } from 'drizzle-orm';
 import { users } from '../drizzle/schema';
 import { BaseRepository } from './base.repository';
 
@@ -12,6 +12,7 @@ export interface CreateUserData {
 }
 
 export interface UpdateUserData {
+  email?: string;
   firstName?: string;
   lastName?: string;
   isEmailVerified?: boolean;
@@ -112,6 +113,27 @@ export class UserRepository extends BaseRepository {
    * Update a user by ID
    */
   async updateById(userId: string, data: UpdateUserData) {
+    // Check email uniqueness if email is being updated
+    if (data.email) {
+      const [duplicateEmail] = await this.db
+        .select({ id: users.id })
+        .from(users)
+        .where(
+          and(
+            eq(users.email, data.email),
+            ne(users.id, userId) // exclude current user
+          )
+        )
+        .limit(1);
+    
+      if (duplicateEmail) {
+        throw new BadRequestException({
+          errors: { email: 'Email already in use' },
+        });
+      }
+    }
+    
+
     const [user] = await this.db
       .update(users)
       .set({ ...data, updatedAt: new Date() })

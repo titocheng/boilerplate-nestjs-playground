@@ -31,7 +31,7 @@ export class RbacRolesGuard implements CanActivate {
 
     if (!hasAnyRole) {
       throw new ForbiddenException(
-        `You do not have the required roles: ${requiredRoles.join(', ')}`,
+        'You do not have the required role, please contact support.',
       );
     }
 

@@ -107,9 +107,7 @@ export class AuthService {
 
     return {
       message: 'Registration successful. Please check your email to verify your account.',
-      data: {
-        user,
-      },
+      user,
       ...loginResponse,
     };
   }
@@ -248,20 +246,18 @@ export class AuthService {
     
     return {
       message: 'Login successful',
-      data: {
-        tokens: {
-          accessToken: tokens.accessToken,
-          refreshToken: tokens.refreshToken,
-        },
-        user: {
-          id: user.id,
-          email: user.email,
-          firstName: user.firstName || '',
-          lastName: user.lastName || '',
-          isEmailVerified: user.isEmailVerified,
-          role: role[0].name,
-          mfaEnabled: user.mfaEnabled,
-        },
+      tokens: {
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+      },
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.firstName || '',
+        lastName: user.lastName || '',
+        isEmailVerified: user.isEmailVerified,
+        role: role[0].name,
+        mfaEnabled: user.mfaEnabled,
       },
     };
   }
@@ -292,20 +288,18 @@ export class AuthService {
 
     return {
       message: 'Login successful',
-      data: {
-        tokens: {
-          accessToken: tokens.accessToken,
-          refreshToken: tokens.refreshToken,
-        },
-        user: {
-          id: user.id,
-          email: user.email,
-          firstName: user.firstName || '',
-          lastName: user.lastName || '',
-          isEmailVerified: user.isEmailVerified,
-          role: role[0].name,
-          mfaEnabled: user.mfaEnabled,
-        },
+      tokens: {
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+      },
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.firstName || '',
+        lastName: user.lastName || '',
+        isEmailVerified: user.isEmailVerified,
+        role: role[0].name,
+        mfaEnabled: user.mfaEnabled,
       },
     };
   }

@@ -35,7 +35,7 @@ export class UsersController {
     return this.usersService.getProfile(userId);
   }
 
-  @Patch('me')
+  @Patch('update')
   @ApiOperation({ summary: 'Update current user profile' })
   @ApiResponse({ status: 200, description: 'Profile updated successfully' })
   async updateProfile(

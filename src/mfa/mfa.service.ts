@@ -154,7 +154,7 @@ export class MfaService {
     const isPasswordValid = await bcrypt.compare(password, user.password);
 
     if (!isPasswordValid) {
-      throw new UnauthorizedException('Invalid password');
+      throw new BadRequestException({ errors: { password: 'Invalid password' } });
     }
 
     if (!user.mfaEnabled) {
