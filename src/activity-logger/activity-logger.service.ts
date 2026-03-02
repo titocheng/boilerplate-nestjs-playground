@@ -161,15 +161,15 @@ export class ActivityLoggerService {
   /**
    * Get auth activity stats
    */
-  async getAuthStats(startDate?: Date, endDate?: Date) {
-    return await this.authActivityLogRepository.getStats(startDate, endDate);
+  async getAuthStats(range: 'today' | 'week' | 'month' | 'quarter' | 'year') {
+    return await this.authActivityLogRepository.getStats(range);
   }
 
   /**
    * Get page activity stats
    */
-  async getPageStats(startDate?: Date, endDate?: Date) {
-    return await this.pageActivityLogRepository.getStats(startDate, endDate);
+  async getPageStats(range: 'today' | 'week' | 'month' | 'quarter' | 'year') {
+    return await this.pageActivityLogRepository.getStats(range);
   }
 
   /**

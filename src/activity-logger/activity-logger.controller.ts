@@ -56,8 +56,7 @@ export class ActivityLoggerController {
   @ApiResponse({ status: 200, description: 'Returns aggregated auth stats' })
   async getAuthStats(@Query() query: AnalyticsQueryDto) {
     const stats = await this.activityLoggerService.getAuthStats(
-      query.startDate ? new Date(query.startDate) : undefined,
-      query.endDate ? new Date(query.endDate) : undefined,
+      query.range as 'today' | 'week' | 'month' | 'quarter' | 'year',
     );
 
     return { data: stats };
@@ -126,8 +125,7 @@ export class ActivityLoggerController {
   @ApiResponse({ status: 200, description: 'Returns aggregated page stats including top pages' })
   async getPageStats(@Query() query: AnalyticsQueryDto) {
     const stats = await this.activityLoggerService.getPageStats(
-      query.startDate ? new Date(query.startDate) : undefined,
-      query.endDate ? new Date(query.endDate) : undefined,
+      query.range as 'today' | 'week' | 'month' | 'quarter' | 'year',
     );
 
     return { data: stats };
@@ -163,30 +161,41 @@ export class ActivityLoggerController {
     description: 'Returns combined summary: logins, active users, top pages, failure rate, avg response time',
   })
   async getDashboard(@Query() query: AnalyticsQueryDto) {
-    const startDate = query.startDate ? new Date(query.startDate) : undefined;
-    const endDate = query.endDate ? new Date(query.endDate) : undefined;
-
+    const range = query.range as 'today' | 'week' | 'month' | 'quarter' | 'year';
     const [authStats, pageStats] = await Promise.all([
-      this.activityLoggerService.getAuthStats(startDate, endDate),
-      this.activityLoggerService.getPageStats(startDate, endDate),
+      this.activityLoggerService.getAuthStats(range),
+      this.activityLoggerService.getPageStats(range),
     ]);
 
     return {
       data: {
-        auth: {
-          totalLogins: authStats.successful,
-          failedLogins: authStats.failed,
-          failureRate: authStats.failureRate.toFixed(2) + '%',
+        authSummary: {
+          totalLogins: authStats.summary.successful,
+          failedLogins: authStats.summary.failed,
+          failureRate: authStats.summary.failureRate.toFixed(2) + '%',
+          successRate: authStats.summary.successRate.toFixed(2) + '%',
         },
-        pages: {
-          totalVisits: pageStats.totalVisits,
-          uniqueUsers: pageStats.uniqueUsers,
-          avgResponseTime: pageStats.avgResponseTime + 'ms',
-          topPages: pageStats.topPages.slice(0, 5),
+        pageSummary: {
+          totalVisits: pageStats.summary.totalVisits,
+          uniqueUsers: pageStats.summary.uniqueUsers,
+          avgResponseTime: pageStats.summary.avgResponseTime + 'ms',
+        },
+        metrics: {
+          totalVisits: {label: 'Total Visits', value: pageStats.summary.totalVisits},
+          uniqueUsers: {label: 'Unique Users', value: pageStats.summary.uniqueUsers},
+          avgResponseTime: {label: 'Average Response Time', value: pageStats.summary.avgResponseTime + 'ms'},
+          totalLogins: {label: 'Total Logins', value: authStats.summary.total},
+          failedLogins: {label: 'Failed Logins', value: authStats.summary.failed},
+          failureRate: {label: 'Failure Rate', value: authStats.summary.failureRate.toFixed(2) + '%'},
+          successRate: {label: 'Success Rate', value: authStats.summary.successRate.toFixed(2) + '%'},
+        },
+        topPages: pageStats.topPages.slice(0, 5),
+        chartData: {
+          auth: authStats.trendChart,
+          pages: pageStats.trendChart,
         },
         period: {
-          startDate,
-          endDate,
+          range,
         },
       },
     };

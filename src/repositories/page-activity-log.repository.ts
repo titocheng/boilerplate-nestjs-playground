@@ -74,50 +74,117 @@ export class PageActivityLogRepository extends BaseRepository {
   /**
    * Get page activity stats
    */
-  async getStats(startDate?: Date, endDate?: Date) {
-    const conditions = [];
-    if (startDate) conditions.push(gte(pageActivityLogs.createdAt, startDate));
-    if (endDate) conditions.push(lte(pageActivityLogs.createdAt, endDate));
-
-    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-
-    // Total visits
-    const totalResult = await this.db
-      .select({ count: count() })
-      .from(pageActivityLogs)
-      .where(whereClause);
-
-    // Unique users
-    const uniqueUsersResult = await this.db
-      .select({ count: sql<number>`COUNT(DISTINCT ${pageActivityLogs.userId})` })
-      .from(pageActivityLogs)
-      .where(whereClause);
-
-    // Average response time
-    const avgResponseTime = await this.db
-      .select({ avg: sql<number>`AVG(${pageActivityLogs.responseTime})` })
-      .from(pageActivityLogs)
-      .where(whereClause);
-
-    // Top pages
-    const topPages = await this.db
-      .select({
-        path: pageActivityLogs.path,
-        count: count(),
-      })
-      .from(pageActivityLogs)
-      .where(whereClause)
-      .groupBy(pageActivityLogs.path)
-      .orderBy(desc(count()))
-      .limit(10);
-
-    return {
-      totalVisits: totalResult[0]?.count || 0,
-      uniqueUsers: uniqueUsersResult[0]?.count || 0,
-      avgResponseTime: Math.round(avgResponseTime[0]?.avg || 0),
-      topPages,
+  async getStats(range: 'today' | 'week' | 'month' | 'quarter' | 'year') {
+    const rangeInDays: Record<string, number> = {
+      today: 1,
+      week: 7,
+      month: 30,
+      quarter: 90,
+      year: 365,
     };
-  }
+  
+    const days = rangeInDays[range] ?? 7;
+  
+    const fromDate = new Date();
+    fromDate.setDate(fromDate.getDate() - days);
+  
+    const whereClause = gte(pageActivityLogs.createdAt, fromDate);
+  
+    const [
+      totalResult,
+      uniqueUsersResult,
+      avgResponseTimeResult,
+      topPages,
+      trendResult
+    ] = await Promise.all([
+      // Total visits
+      this.db
+        .select({ count: count() })
+        .from(pageActivityLogs)
+        .where(whereClause),
+  
+      // Unique users
+      this.db
+        .select({
+          count: sql<number>`COUNT(DISTINCT ${pageActivityLogs.userId})`,
+        })
+        .from(pageActivityLogs)
+        .where(whereClause),
+  
+      // Average response time
+      this.db
+        .select({
+          avg: sql<number>`AVG(${pageActivityLogs.responseTime})`,
+        })
+        .from(pageActivityLogs)
+        .where(whereClause),
+  
+      // Top pages
+      this.db
+        .select({
+          path: pageActivityLogs.path,
+          count: count(),
+        })
+        .from(pageActivityLogs)
+        .where(whereClause)
+        .groupBy(pageActivityLogs.path)
+        .orderBy(desc(count()))
+        .limit(10),
+  
+      // 🔥 Visits per day (for chart)
+      this.db
+        .select({
+          date: sql<string>`DATE(${pageActivityLogs.createdAt})`,
+          count: count(),
+        })
+        .from(pageActivityLogs)
+        .where(whereClause)
+        .groupBy(sql`DATE(${pageActivityLogs.createdAt})`)
+        .orderBy(sql`DATE(${pageActivityLogs.createdAt})`)
+    ]);
+  
+    const totalVisits = totalResult[0]?.count ?? 0;
+    const uniqueUsers = uniqueUsersResult[0]?.count ?? 0;
+    const avgResponseTime = Math.round(avgResponseTimeResult[0]?.avg ?? 0);
+  
+    // 🔥 Prepare trend chart data (fill missing dates)
+    const trendMap = new Map(
+      trendResult.map((r) => [r.date, Number(r.count)])
+    );
+  
+    const labels: string[] = [];
+    const data: number[] = [];
+  
+    for (let i = days; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+  
+      const formatted = d.toISOString().split('T')[0];
+  
+      labels.push(formatted);
+      data.push(trendMap.get(formatted) ?? 0);
+    }
+  
+    return {
+      summary: {
+        totalVisits,
+        uniqueUsers,
+        avgResponseTime,
+      },
+  
+      topPages,
+  
+      trendChart: {
+        labels,
+        datasets: [
+          {
+            label: 'Total Visits',
+            data,
+          },
+        ],
+      },
+    };
+  }  
 
   /**
    * Delete old logs

@@ -98,66 +98,108 @@ export class AuthActivityLogRepository extends BaseRepository {
   /**
    * Get auth activity stats
    */
-  async getStats(startDate?: Date, endDate?: Date) {
-    const conditions = [];
-    if (startDate) conditions.push(gte(authActivityLogs.createdAt, startDate));
-    if (endDate) conditions.push(lte(authActivityLogs.createdAt, endDate));
-
-    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-
-    // Total events
-    const totalResult = await this.db
-      .select({ count: count() })
-      .from(authActivityLogs)
-      .where(whereClause);
-
-    // Success count
-    const successResult = await this.db
-      .select({ count: count() })
-      .from(authActivityLogs)
-      .where(and(eq(authActivityLogs.status, 'success'), whereClause));
-
-    // Failure count
-    const failureResult = await this.db
-      .select({ count: count() })
-      .from(authActivityLogs)
-      .where(and(eq(authActivityLogs.status, 'failure'), whereClause));
-
-    // Top IPs
-    const topIps = await this.db
-      .select({
-        ipAddress: authActivityLogs.ipAddress,
-        count: count(),
-      })
-      .from(authActivityLogs)
-      .where(whereClause)
-      .groupBy(authActivityLogs.ipAddress)
-      .orderBy(desc(count()))
-      .limit(10);
-
-    // Top locations
-    const topLocations = await this.db
-      .select({
-        location: authActivityLogs.location,
-        count: count(),
-      })
-      .from(authActivityLogs)
-      .where(whereClause)
-      .groupBy(authActivityLogs.location)
-      .orderBy(desc(count()))
-      .limit(10);
-
+  async getStats(range: 'today' | 'week' | 'month' | 'quarter' | 'year') {
+    const rangeInDays: Record<string, number> = {
+      today: 1,
+      week: 7,
+      month: 30,
+      quarter: 90,
+      year: 365,
+    };
+  
+    const days = rangeInDays[range] ?? 7;
+  
+    const fromDate = new Date();
+    fromDate.setDate(fromDate.getDate() - days);
+  
+    const whereClause = gte(authActivityLogs.createdAt, fromDate);
+  
+    const [
+      totalResult,
+      successResult,
+      failureResult,
+      trendResult
+    ] = await Promise.all([
+      // Total
+      this.db
+        .select({ count: count() })
+        .from(authActivityLogs)
+        .where(whereClause),
+  
+      // Success
+      this.db
+        .select({ count: count() })
+        .from(authActivityLogs)
+        .where(and(eq(authActivityLogs.status, 'success'), whereClause)),
+  
+      // Failure
+      this.db
+        .select({ count: count() })
+        .from(authActivityLogs)
+        .where(and(eq(authActivityLogs.status, 'failure'), whereClause)),
+  
+      // Logs per day
+      this.db
+        .select({
+          date: sql<string>`DATE(${authActivityLogs.createdAt})`,
+          count: count(),
+        })
+        .from(authActivityLogs)
+        .where(whereClause)
+        .groupBy(sql`DATE(${authActivityLogs.createdAt})`)
+        .orderBy(sql`DATE(${authActivityLogs.createdAt})`)
+    ]);
+  
+    const total = totalResult[0]?.count ?? 0;
+    const successful = successResult[0]?.count ?? 0;
+    const failed = failureResult[0]?.count ?? 0;
+  
+    const successRate =
+      total > 0 ? Number(((successful / total) * 100).toFixed(2)) : 0;
+  
+    const failureRate =
+      total > 0 ? Number(((failed / total) * 100).toFixed(2)) : 0;
+  
+    // 🔥 Prepare chart data (fill missing dates)
+    const trendMap = new Map(
+      trendResult.map((r) => [r.date, Number(r.count)])
+    );
+  
+    const labels: string[] = [];
+    const data: number[] = [];
+  
+    for (let i = days; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+  
+      const formatted = d.toISOString().split('T')[0];
+  
+      labels.push(formatted);
+      data.push(trendMap.get(formatted) ?? 0);
+    }
+  
     return {
-      total: totalResult[0]?.count || 0,
-      successful: successResult[0]?.count || 0,
-      failed: failureResult[0]?.count || 0,
-      failureRate: totalResult[0]?.count
-        ? ((failureResult[0]?.count || 0) / totalResult[0].count) * 100
-        : 0,
-      topIps: topIps.filter((item) => item.ipAddress),
-      topLocations: topLocations.filter((item) => item.location),
+      summary: {
+        total,
+        successful,
+        failed,
+        successRate,
+        failureRate,
+      },
+  
+      trendChart: {
+        labels,
+        datasets: [
+          {
+            label: 'Total Logs',
+            data,
+          },
+        ],
+      },
     };
   }
+  
+  
 
   /**
    * Get suspicious logs (high failed attempts)
