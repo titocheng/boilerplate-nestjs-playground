@@ -208,17 +208,29 @@ export class UserRepository extends BaseRepository {
   /**
    * Get all users with pagination and search
    */
-  async findAll(options: { page?: number; limit?: number; search?: string }) {
-    const { page = 1, limit = 10, search } = options;
+  async findAll(options: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    excludeUserId?: string;
+  }) {
+    const { page = 1, limit = 10, search, excludeUserId } = options;
     const skip = (page - 1) * limit;
 
-    const whereCondition = search
+    const searchCondition = search
       ? or(
           ilike(users.email, `%${search}%`),
           ilike(users.firstName, `%${search}%`),
           ilike(users.lastName, `%${search}%`),
         )
       : undefined;
+
+    const whereCondition =
+      excludeUserId && searchCondition
+        ? and(ne(users.id, excludeUserId), searchCondition)
+        : excludeUserId
+          ? ne(users.id, excludeUserId)
+          : searchCondition;
 
     const [usersList, totalResult] = await Promise.all([
       this.db

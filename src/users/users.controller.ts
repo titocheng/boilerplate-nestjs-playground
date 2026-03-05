@@ -56,7 +56,7 @@ export class UsersController {
     return this.usersService.changePassword(userId, changePasswordDto);
   }
 
-  @Delete('me')
+  @Delete('delete')
   @ApiOperation({ summary: 'Delete account' })
   @ApiResponse({ status: 200, description: 'Account deleted successfully' })
   @ApiResponse({ status: 401, description: 'Password is incorrect' })
@@ -77,11 +77,13 @@ export class UsersController {
   @ApiQuery({ name: 'search', required: false, type: String })
   @ApiResponse({ status: 200, description: 'Users retrieved successfully' })
   async getAllUsers(
+    @CurrentUser('id') currentUserId: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
     @Query('search') search?: string,
   ) {
     return this.usersService.getAllUsers(
+      currentUserId,
       page ? parseInt(page, 10) : 1,
       limit ? parseInt(limit, 10) : 10,
       search,

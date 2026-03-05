@@ -12,6 +12,7 @@ import { MfaBackupCodeRepository } from '../repositories/mfa-backup-code.reposit
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { UpdateUserAdminDto } from './dto/update-user-admin.dto';
+import { RoleRepository } from '../repositories/role.repository';
 
 @Injectable()
 export class UsersService {
@@ -20,6 +21,7 @@ export class UsersService {
     private refreshTokenRepository: RefreshTokenRepository,
     private mfaBackupCodeRepository: MfaBackupCodeRepository,
     private mailService: MailService,
+    private roleRepository: RoleRepository,
   ) {}
 
   async getProfile(userId: string) {
@@ -91,11 +93,24 @@ export class UsersService {
   }
 
   // Admin methods
-  async getAllUsers(page = 1, limit = 10, search?: string) {
-    const result = await this.userRepository.findAll({ page, limit, search });
+  async getAllUsers(currentUserId: string, page = 1, limit = 10, search?: string) {
+    const result = await this.userRepository.findAll({
+      page,
+      limit,
+      search,
+      excludeUserId: currentUserId,
+    });
+    
+    const roles = await Promise.all(result.users.map(async (user) => {
+      const roles = await this.roleRepository.getModelRoles(user.id);
+      return roles.map((role) => role.name);
+    }));
 
     return {
-      users: result.users,
+      users: result.users.map((user, index) => ({
+        ...user,
+        roles: roles[index].join(', '),
+      })),
       pagination: {
         total: result.total,
         page,
