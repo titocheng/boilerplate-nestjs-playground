@@ -15,6 +15,15 @@ export class UpdateProfileDto {
   @ApiProperty({ example: 'john.doe@example.com', required: false })
   @IsEmail()
   @IsNotEmpty({ message: 'Required field' })
-  @IsOptional()
   email?: string;
+
+  @ApiProperty({ example: '1234567890', required: false })
+  @IsString()
+  @IsOptional()
+  _tambo_completionStatusMessage?: string;
+
+  @ApiProperty({ example: '1234567890', required: false })
+  @IsString()
+  @IsOptional()
+  _tambo_statusMessage?: string;
 }

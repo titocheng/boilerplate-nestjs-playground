@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { eq, or, ilike, and, desc, ne } from 'drizzle-orm';
-import { users } from '../drizzle/schema';
+import { eq, or, ilike, and, desc, ne, not, inArray } from 'drizzle-orm';
+import { users, modelHasRoles, roles } from '../drizzle/schema';
 import { BaseRepository } from './base.repository';
 
 export interface CreateUserData {
@@ -121,18 +121,17 @@ export class UserRepository extends BaseRepository {
         .where(
           and(
             eq(users.email, data.email),
-            ne(users.id, userId) // exclude current user
-          )
+            ne(users.id, userId), // exclude current user
+          ),
         )
         .limit(1);
-    
+
       if (duplicateEmail) {
         throw new BadRequestException({
           errors: { email: 'Email already in use' },
         });
       }
     }
-    
 
     const [user] = await this.db
       .update(users)
@@ -213,8 +212,9 @@ export class UserRepository extends BaseRepository {
     limit?: number;
     search?: string;
     excludeUserId?: string;
+    excludeSuperAdmins?: boolean;
   }) {
-    const { page = 1, limit = 10, search, excludeUserId } = options;
+    const { page = 1, limit = 10, search, excludeUserId, excludeSuperAdmins = false } = options;
     const skip = (page - 1) * limit;
 
     const searchCondition = search
@@ -225,12 +225,55 @@ export class UserRepository extends BaseRepository {
         )
       : undefined;
 
-    const whereCondition =
-      excludeUserId && searchCondition
-        ? and(ne(users.id, excludeUserId), searchCondition)
-        : excludeUserId
-          ? ne(users.id, excludeUserId)
-          : searchCondition;
+    // Build where conditions
+    const conditions: any[] = [];
+
+    // Exclude specific user if provided
+    if (excludeUserId) {
+      conditions.push(ne(users.id, excludeUserId));
+    }
+
+    // Exclude super admin users if requested
+    if (excludeSuperAdmins) {
+      const superAdminRoleIds = await this.db
+        .select({ id: roles.id })
+        .from(roles)
+        .where(eq(roles.name, 'super_admin'));
+
+      if (superAdminRoleIds.length > 0) {
+        const superAdminUserIds = await this.db
+          .select({ userId: modelHasRoles.modelId })
+          .from(modelHasRoles)
+          .where(
+            and(
+              inArray(
+                modelHasRoles.roleId,
+                superAdminRoleIds.map((r) => r.id),
+              ),
+              eq(modelHasRoles.modelType, 'User'),
+            ),
+          );
+
+        if (superAdminUserIds.length > 0) {
+          conditions.push(
+            not(
+              inArray(
+                users.id,
+                superAdminUserIds.map((u) => u.userId),
+              ),
+            ),
+          );
+        }
+      }
+    }
+
+    // Add search condition
+    if (searchCondition) {
+      conditions.push(searchCondition);
+    }
+
+    // Combine all conditions with AND
+    const whereCondition = conditions.length > 0 ? and(...conditions) : undefined;
 
     const [usersList, totalResult] = await Promise.all([
       this.db
@@ -267,4 +310,3 @@ export class UserRepository extends BaseRepository {
     };
   }
 }
-

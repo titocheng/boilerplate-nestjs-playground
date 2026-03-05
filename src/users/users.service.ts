@@ -57,7 +57,9 @@ export class UsersService {
     const isPasswordValid = await bcrypt.compare(changePasswordDto.currentPassword, user.password);
 
     if (!isPasswordValid) {
-      throw new BadRequestException({ errors: { currentPassword: 'Current password is incorrect' } });
+      throw new BadRequestException({
+        errors: { currentPassword: 'Current password is incorrect' },
+      });
     }
 
     // Hash new password
@@ -99,24 +101,24 @@ export class UsersService {
       limit,
       search,
       excludeUserId: currentUserId,
+      excludeSuperAdmins: true, // Exclude super admins by default for admin users
     });
-    
-    const roles = await Promise.all(result.users.map(async (user) => {
-      const roles = await this.roleRepository.getModelRoles(user.id);
-      return roles.map((role) => role.name);
-    }));
+
+    const roles = await Promise.all(
+      result.users.map(async (user) => {
+        const roles = await this.roleRepository.getModelRoles(user.id);
+        return roles.map((role) => role.name);
+      }),
+    );
 
     return {
       users: result.users.map((user, index) => ({
         ...user,
         roles: roles[index].join(', '),
       })),
-      pagination: {
-        total: result.total,
-        page,
-        limit,
-        totalPages: Math.ceil(result.total / limit),
-      },
+      total: result.total,
+      page,
+      limit,
     };
   }
 

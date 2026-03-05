@@ -19,7 +19,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RbacRolesGuard } from '../rbac/guards/rbac-roles.guard';
 import { RbacRoles } from '../rbac/decorators/rbac-roles.decorator';
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 
 @ApiTags('Users')
 @ApiBearerAuth()
@@ -69,6 +69,7 @@ export class UsersController {
 
   // Admin endpoints
   @Get()
+  @SkipThrottle()
   @UseGuards(JwtAuthGuard, RbacRolesGuard)
   @RbacRoles('admin', 'super_admin')
   @ApiOperation({ summary: 'Get all users (Admin only)' })
