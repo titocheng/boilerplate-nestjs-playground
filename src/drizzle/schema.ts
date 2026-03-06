@@ -313,6 +313,7 @@ export const authActivityEventEnum = pgEnum('auth_activity_event', [
   'PASSWORD_RESET_COMPLETE',
   'EMAIL_VERIFY',
   'TOKEN_REFRESH',
+  'USER_CREATED',
 ]);
 
 export const authActivityStatusEnum = pgEnum('auth_activity_status', [
@@ -334,7 +335,8 @@ export type AuthActivityEvent =
   | 'PASSWORD_RESET_REQUEST'
   | 'PASSWORD_RESET_COMPLETE'
   | 'EMAIL_VERIFY'
-  | 'TOKEN_REFRESH';
+  | 'TOKEN_REFRESH'
+  | 'USER_CREATED';
 
 export type AuthActivityStatus = 'success' | 'failure' | 'blocked';
 
@@ -352,6 +354,7 @@ export const AuthActivityEvent = {
   PASSWORD_RESET_COMPLETE: 'PASSWORD_RESET_COMPLETE' as const,
   EMAIL_VERIFY: 'EMAIL_VERIFY' as const,
   TOKEN_REFRESH: 'TOKEN_REFRESH' as const,
+  USER_CREATED: 'USER_CREATED' as const,
 };
 
 export const AuthActivityStatus = {

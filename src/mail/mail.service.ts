@@ -124,16 +124,36 @@ export class MailService {
     await this.transporter.sendMail({
       from: this.configService.get('email.from'),
       to: email,
-      subject: 'MFA Has Been Reset',
+      subject: 'MFA Reset Notification',
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <h2>Multi-Factor Authentication Reset</h2>
-          <p>Your multi-factor authentication has been reset by an administrator.</p>
-          <p>If you did not request this change, please contact support immediately.</p>
-          <p>You can re-enable MFA at any time from your account settings.</p>
-          <p style="color: #999; font-size: 12px; margin-top: 30px;">
-            This is an automated security notification.
-          </p>
+          <h2>MFA Reset</h2>
+          <p>Your MFA settings have been reset by an administrator.</p>
+          <p>You can re-enable MFA in your account settings.</p>
+        </div>
+      `,
+    });
+  }
+
+  async sendWelcomeEmail(email: string, tempPassword: string) {
+    const frontendUrl = this.configService.get('frontend.url');
+    const loginUrl = `${frontendUrl}/login`;
+
+    await this.transporter.sendMail({
+      from: this.configService.get('email.from'),
+      to: email,
+      subject: 'Welcome - Your Account Has Been Created',
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <h2>Welcome to the Platform!</h2>
+          <p>Your account has been created by an administrator.</p>
+          <p><strong>Your login credentials:</strong></p>
+          <ul>
+            <li>Email: ${email}</li>
+            <li>Temporary Password: ${tempPassword}</li>
+          </ul>
+          <p>You can login at: <a href="${loginUrl}">${loginUrl}</a></p>
+          <p style="color: #d9534f;"><strong>Important:</strong> For security reasons, you must change your password after your first login.</p>
         </div>
       `,
     });

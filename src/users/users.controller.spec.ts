@@ -127,7 +127,7 @@ describe('UsersController', () => {
       };
       mockUsersService.getAllUsers.mockResolvedValue(expectedResponse);
 
-      const result = await controller.getAllUsers();
+      const result = await controller.getAllUsers('user-id', '1', '10', undefined);
 
       expect(result).toEqual(expectedResponse);
       expect(mockUsersService.getAllUsers).toHaveBeenCalledWith(1, 10, undefined);
@@ -146,7 +146,7 @@ describe('UsersController', () => {
       };
       mockUsersService.getAllUsers.mockResolvedValue(expectedResponse);
 
-      const result = await controller.getAllUsers('2', '5', 'test');
+      const result = await controller.getAllUsers('user-id', '2', '5', 'test');
 
       expect(result).toEqual(expectedResponse);
       expect(mockUsersService.getAllUsers).toHaveBeenCalledWith(2, 5, 'test');

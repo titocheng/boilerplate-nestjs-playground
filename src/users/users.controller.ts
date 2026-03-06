@@ -15,6 +15,7 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { DeleteAccountDto } from './dto/delete-account.dto';
 import { UpdateUserAdminDto } from './dto/update-user-admin.dto';
+import { CreateUserDto } from './dto/create-user.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RbacRolesGuard } from '../rbac/guards/rbac-roles.guard';
@@ -147,5 +148,17 @@ export class UsersController {
   @ApiResponse({ status: 200, description: 'MFA reset successfully' })
   async resetUserMfa(@Param('id') userId: string) {
     return this.usersService.resetUserMfa(userId);
+  }
+
+  @Post('create')
+  @UseGuards(JwtAuthGuard, RbacRolesGuard)
+  @RbacRoles('admin', 'super_admin')
+  @ApiOperation({ summary: 'Create a new user (Admin only)' })
+  @ApiResponse({ status: 201, description: 'User created successfully' })
+  @ApiResponse({ status: 400, description: 'Bad request - validation error or user exists' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden - insufficient permissions' })
+  async createUser(@CurrentUser('id') currentUserId: string, @Body() createUserDto: CreateUserDto) {
+    return this.usersService.createUser(currentUserId, createUserDto);
   }
 }

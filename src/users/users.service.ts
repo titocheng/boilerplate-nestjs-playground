@@ -13,6 +13,11 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { UpdateUserAdminDto } from './dto/update-user-admin.dto';
 import { RoleRepository } from '../repositories/role.repository';
+import { RbacService } from '../rbac/rbac.service';
+import { ActivityLoggerService } from '../activity-logger/activity-logger.service';
+import { v4 as uuidv4 } from 'uuid';
+import { CreateUserDto } from './dto/create-user.dto';
+import { Roles } from '../rbac/constants/roles';
 
 @Injectable()
 export class UsersService {
@@ -22,6 +27,8 @@ export class UsersService {
     private mfaBackupCodeRepository: MfaBackupCodeRepository,
     private mailService: MailService,
     private roleRepository: RoleRepository,
+    private rbacService: RbacService,
+    private activityLogger: ActivityLoggerService,
   ) {}
 
   async getProfile(userId: string) {
@@ -204,5 +211,96 @@ export class UsersService {
     return {
       message: 'MFA reset successfully for user',
     };
+  }
+
+  async createUser(currentUserId: string, createUserDto: CreateUserDto) {
+    // Check if current user has permission to create users with specified roles
+    const currentUserRoles = await this.roleRepository.getModelRoles(currentUserId);
+    const currentUserRoleNames = currentUserRoles.map((r) => r.name);
+
+    const isSuperAdmin = currentUserRoleNames.includes('super_admin');
+    const isAdmin = currentUserRoleNames.includes('admin');
+
+    if (!isSuperAdmin && !isAdmin) {
+      throw new UnauthorizedException('Insufficient permissions to create users');
+    }
+
+    // Target roles cannot include admin/super_admin unless creator is super_admin
+    if (createUserDto.roles) {
+      const hasRestrictedRoles = createUserDto.roles.some((r) =>
+        ['admin', 'super_admin'].includes(r),
+      );
+
+      if (hasRestrictedRoles && !isSuperAdmin) {
+        throw new BadRequestException('Only super_admin can assign admin or super_admin roles');
+      }
+    }
+
+    // Check if user already exists
+    const existingUser = await this.userRepository.findByEmail(createUserDto.email);
+    if (existingUser) {
+      throw new BadRequestException('User with this email already exists');
+    }
+
+    // Generate password if not provided
+    const tempPassword = createUserDto.password || this.generateTempPassword();
+    const hashedPassword = await bcrypt.hash(tempPassword, 12);
+
+    // Create user
+    const userId = uuidv4();
+    const newUser = await this.userRepository.create({
+      id: userId,
+      email: createUserDto.email,
+      password: hashedPassword,
+      firstName: createUserDto.firstName || null,
+      lastName: createUserDto.lastName || null,
+    });
+
+    // Assign default 'user' role if none specified
+    const rolesToAssign = createUserDto.roles?.length > 0 ? createUserDto.roles : [Roles.USER];
+
+    // Assign roles
+    await this.rbacService.syncRoles(rolesToAssign.join(','), userId);
+
+    // Send welcome email if requested
+    if (createUserDto.sendWelcomeEmail) {
+      await this.mailService.sendWelcomeEmail(newUser.email, tempPassword);
+    }
+
+    // Log activity
+    await this.activityLogger.logAuthEvent({
+      username: newUser.email,
+      ipAddress: '',
+      userAgent: '',
+      eventType: 'USER_CREATED',
+      loginType: 'admin_creation',
+      status: 'success',
+      metadata: {
+        roles: rolesToAssign,
+        sentWelcomeEmail: createUserDto.sendWelcomeEmail,
+      },
+    });
+
+    return {
+      message: 'User created successfully',
+      user: {
+        id: newUser.id,
+        email: newUser.email,
+        firstName: newUser.firstName,
+        lastName: newUser.lastName,
+        roles: rolesToAssign,
+      },
+      password: !createUserDto.password ? tempPassword : undefined, // Only return if auto-generated
+    };
+  }
+
+  private generateTempPassword(): string {
+    const length = 12;
+    const charset = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*';
+    let password = '';
+    for (let i = 0; i < length; i++) {
+      password += charset.charAt(Math.floor(Math.random() * charset.length));
+    }
+    return password;
   }
 }
