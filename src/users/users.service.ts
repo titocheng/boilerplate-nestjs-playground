@@ -225,9 +225,16 @@ export class UsersService {
       throw new UnauthorizedException('Insufficient permissions to create users');
     }
 
+    // Normalize roles to always be an array
+    const roles = Array.isArray(createUserDto.roles)
+      ? createUserDto.roles
+      : createUserDto.roles
+        ? [createUserDto.roles]
+        : [];
+
     // Target roles cannot include admin/super_admin unless creator is super_admin
-    if (createUserDto.roles) {
-      const hasRestrictedRoles = createUserDto.roles.some((r) =>
+    if (roles.length > 0) {
+      const hasRestrictedRoles = roles.some((r) =>
         ['admin', 'super_admin'].includes(r),
       );
 
@@ -257,29 +264,15 @@ export class UsersService {
     });
 
     // Assign default 'user' role if none specified
-    const rolesToAssign = createUserDto.roles?.length > 0 ? createUserDto.roles : [Roles.USER];
+    const rolesToAssign = roles.length > 0 ? roles : [Roles.USER];
 
     // Assign roles
     await this.rbacService.syncRoles(rolesToAssign.join(','), userId);
 
     // Send welcome email if requested
-    if (createUserDto.sendWelcomeEmail) {
-      await this.mailService.sendWelcomeEmail(newUser.email, tempPassword);
-    }
-
-    // Log activity
-    await this.activityLogger.logAuthEvent({
-      username: newUser.email,
-      ipAddress: '',
-      userAgent: '',
-      eventType: 'USER_CREATED',
-      loginType: 'admin_creation',
-      status: 'success',
-      metadata: {
-        roles: rolesToAssign,
-        sentWelcomeEmail: createUserDto.sendWelcomeEmail,
-      },
-    });
+    // if (createUserDto.sendWelcomeEmail) {
+    //   await this.mailService.sendWelcomeEmail(newUser.email, tempPassword);
+    // }
 
     return {
       message: 'User created successfully',

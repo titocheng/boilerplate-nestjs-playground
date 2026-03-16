@@ -48,4 +48,15 @@ export class CreateUserDto {
   @IsBoolean()
   @IsOptional()
   sendWelcomeEmail?: boolean = true;
+
+  
+  @ApiProperty({ example: 'John' })
+  @IsString()
+  @IsOptional()
+  _tambo_statusMessage?: string;
+
+  @ApiProperty({ example: 'John' })
+  @IsString()
+  @IsOptional()
+  _tambo_completionStatusMessage?: string;
 }
