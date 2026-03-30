@@ -8,7 +8,7 @@ export class IpLocationHelper {
    * Resolve IP address to location string (City, Country)
    * Returns cached result if available
    */
-  static resolve(ip: string): string | null {
+  static async resolve(ip: string): Promise<string | null> {
     if (!ip) return null;
 
     // Check cache first

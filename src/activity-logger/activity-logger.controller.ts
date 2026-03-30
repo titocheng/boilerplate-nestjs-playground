@@ -4,6 +4,7 @@ import { ActivityLoggerService } from './activity-logger.service';
 import { QueryAuthLogsDto } from './dto/query-auth-logs.dto';
 import { QueryPageLogsDto } from './dto/query-page-logs.dto';
 import { AnalyticsQueryDto } from './dto/analytics-query.dto';
+import { UserAnalyticsQueryDto, GeographicQueryDto, SecurityQueryDto, PerformanceQueryDto } from './dto/user-analytics-query.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../rbac/guards/permissions.guard';
 import { Permissions } from '../rbac/decorators/permissions.decorator';
@@ -199,6 +200,160 @@ export class ActivityLoggerController {
         },
       },
     };
+  }
+
+  // ============================================
+  // User Behavior Analytics
+  // ============================================
+
+  @Get('users/engagement')
+  @RbacRoles(Roles.SUPER_ADMIN)
+  @Permissions(Perms.ACTIVITY_VIEW)
+  @ApiOperation({ summary: 'Get user engagement metrics' })
+  @ApiResponse({ status: 200, description: 'Returns DAU, WAU, MAU, retention rate, and session metrics' })
+  async getUserEngagement(@Query() query: UserAnalyticsQueryDto) {
+    const metrics = await this.activityLoggerService.getUserEngagement(query.range);
+    return { data: metrics };
+  }
+
+  @Get('users/most-active')
+  @RbacRoles(Roles.SUPER_ADMIN)
+  @Permissions(Perms.ACTIVITY_VIEW)
+  @ApiOperation({ summary: 'Get most active users' })
+  @ApiResponse({ status: 200, description: 'Returns users with highest login and page visit counts' })
+  async getMostActiveUsers(@Query() query: UserAnalyticsQueryDto) {
+    try {
+      console.log('getMostActiveUsers called with:', { limit: query.limit, range: query.range });
+      const users = await this.activityLoggerService.getMostActiveUsers(query.limit, query.range);
+      console.log('getMostActiveUsers result:', users);
+      return users;
+    } catch (error) {
+      console.error('Error in getMostActiveUsers:', error);
+      throw error;
+    }
+  }
+
+  @Get('users/:userId/journey')
+  @RbacRoles(Roles.SUPER_ADMIN)
+  @Permissions(Perms.ACTIVITY_VIEW)
+  @ApiOperation({ summary: 'Get user journey analysis' })
+  @ApiResponse({ status: 200, description: 'Returns user sessions with pages visited and actions' })
+  async getUserJourney(@Param('userId') userId: string, @Query() query: UserAnalyticsQueryDto) {
+    const journey = await this.activityLoggerService.getUserJourney(userId, query.range);
+    return { data: journey };
+  }
+
+  // ============================================
+  // Geographic Analytics
+  // ============================================
+
+  @Get('analytics/geographic')
+  @RbacRoles(Roles.SUPER_ADMIN)
+  @Permissions(Perms.ACTIVITY_VIEW)
+  @ApiOperation({ summary: 'Get geographic analytics' })
+  @ApiResponse({ status: 200, description: 'Returns auth and page activity by location' })
+  async getGeographicAnalytics(@Query() query: GeographicQueryDto) {
+    const analytics = await this.activityLoggerService.getGeographicAnalytics(query.range);
+    return { data: analytics };
+  }
+
+  @Get('analytics/suspicious-locations')
+  @RbacRoles(Roles.SUPER_ADMIN)
+  @Permissions(Perms.ACTIVITY_VIEW)
+  @ApiOperation({ summary: 'Get suspicious locations' })
+  @ApiResponse({ status: 200, description: 'Returns locations with high failure rates' })
+  async getSuspiciousLocations(@Query() query: GeographicQueryDto) {
+    const locations = await this.activityLoggerService.getSuspiciousLocations(query.threshold);
+    return locations;
+  }
+
+  // ============================================
+  // Temporal Analytics
+  // ============================================
+
+  @Get('analytics/peak-hours')
+  @RbacRoles(Roles.SUPER_ADMIN)
+  @Permissions(Perms.ACTIVITY_VIEW)
+  @ApiOperation({ summary: 'Get peak usage hours' })
+  @ApiResponse({ status: 200, description: 'Returns activity distribution by hour of day' })
+  async getPeakUsageHours(@Query() query: UserAnalyticsQueryDto) {
+    const hours = await this.activityLoggerService.getPeakUsageHours(query.range);
+    return { data: hours };
+  }
+
+  @Get('analytics/weekly-patterns')
+  @RbacRoles(Roles.SUPER_ADMIN)
+  @Permissions(Perms.ACTIVITY_VIEW)
+  @ApiOperation({ summary: 'Get weekly patterns' })
+  @ApiResponse({ status: 200, description: 'Returns activity distribution by day of week' })
+  async getWeeklyPatterns(@Query() query: UserAnalyticsQueryDto) {
+    const patterns = await this.activityLoggerService.getWeeklyPatterns(query.range);
+    return { data: patterns };
+  }
+
+  // ============================================
+  // Security Analytics
+  // ============================================
+
+  @Get('security/brute-force')
+  @RbacRoles(Roles.SUPER_ADMIN)
+  @Permissions(Perms.ACTIVITY_VIEW)
+  @ApiOperation({ summary: 'Get brute force analysis' })
+  @ApiResponse({ status: 200, description: 'Returns IPs with high failed attempt rates' })
+  async getBruteForceAnalysis(@Query() query: SecurityQueryDto) {
+    const analysis = await this.activityLoggerService.getBruteForceAnalysis(query.timeWindow);
+    return analysis;
+  }
+
+  @Get('security/ip-reputation')
+  @RbacRoles(Roles.SUPER_ADMIN)
+  @Permissions(Perms.ACTIVITY_VIEW)
+  @ApiOperation({ summary: 'Get IP reputation scores' })
+  @ApiResponse({ status: 200, description: 'Returns IP addresses with risk scores and levels' })
+  async getIpReputation() {
+    const reputation = await this.activityLoggerService.getIpReputation();
+    return reputation;
+  }
+
+  @Get('security/device-analytics')
+  @RbacRoles(Roles.SUPER_ADMIN)
+  @Permissions(Perms.ACTIVITY_VIEW)
+  @ApiOperation({ summary: 'Get device analytics' })
+  @ApiResponse({ status: 200, description: 'Returns device fingerprinting analysis' })
+  async getDeviceAnalytics(@Query() query: UserAnalyticsQueryDto) {
+    const devices = await this.activityLoggerService.getDeviceAnalytics(query.range);
+    return devices;
+  }
+
+  // ============================================
+  // Performance Analytics
+  // ============================================
+
+  @Get('performance/response-times')
+  @RbacRoles(Roles.SUPER_ADMIN)
+  @Permissions(Perms.ACTIVITY_VIEW)
+  @ApiOperation({ summary: 'Get response time analysis' })
+  @ApiResponse({ status: 200, description: 'Returns response time percentiles and path analysis' })
+  async getResponseTimeAnalysis(@Query() query: PerformanceQueryDto) {
+    try {
+      console.log('getResponseTimeAnalysis called with:', { range: query.range });
+      const analysis = await this.activityLoggerService.getResponseTimeAnalysis(query.range);
+      console.log('getResponseTimeAnalysis result:', analysis);
+      return { data: analysis };
+    } catch (error) {
+      console.error('Error in getResponseTimeAnalysis:', error);
+      throw error;
+    }
+  }
+
+  @Get('performance/error-rates')
+  @RbacRoles(Roles.SUPER_ADMIN)
+  @Permissions(Perms.ACTIVITY_VIEW)
+  @ApiOperation({ summary: 'Get error rate analysis' })
+  @ApiResponse({ status: 200, description: 'Returns error rates by path and status code' })
+  async getErrorRateAnalysis(@Query() query: PerformanceQueryDto) {
+    const analysis = await this.activityLoggerService.getErrorRateAnalysis(query.range);
+    return { data: analysis };
   }
 }
 

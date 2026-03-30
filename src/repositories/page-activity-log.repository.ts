@@ -197,5 +197,289 @@ export class PageActivityLogRepository extends BaseRepository {
       .delete(pageActivityLogs)
       .where(sql`${pageActivityLogs.createdAt} < ${cutoffDate.toISOString()}`);
   }
+  
+  /**
+   * Get peak usage hours
+   */
+  async getPeakUsageHours(days: number): Promise<any[]> {
+    const fromDate = new Date();
+    fromDate.setDate(fromDate.getDate() - days);
+
+    return await this.db
+      .select({
+        hour: sql<number>`EXTRACT(HOUR FROM ${pageActivityLogs.createdAt})`,
+        errorCount: sql<number>`SUM(CASE WHEN ${pageActivityLogs.statusCode} >= 400 THEN 1 ELSE 0 END)`,
+        successCount: sql<number>`SUM(CASE WHEN ${pageActivityLogs.statusCode} < 400 THEN 1 ELSE 0 END)`,
+        totalCount: count(),
+      })
+      .from(pageActivityLogs)
+      .where(gte(pageActivityLogs.createdAt, fromDate))
+      .groupBy(sql`EXTRACT(HOUR FROM ${pageActivityLogs.createdAt})`)
+      .orderBy(sql`EXTRACT(HOUR FROM ${pageActivityLogs.createdAt})`);
+  }
+  /**
+   * Get page views by location
+   */
+  async getPageViewsByLocation(days: number): Promise<any[]> {
+    const fromDate = new Date();
+    fromDate.setDate(fromDate.getDate() - days);
+
+    return await this.db
+      .select({
+        location: pageActivityLogs.location,
+        visitCount: count(),
+        uniqueUsers: sql<number>`COUNT(DISTINCT ${pageActivityLogs.userId})`,
+      })
+      .from(pageActivityLogs)
+      .where(
+        and(
+          gte(pageActivityLogs.createdAt, fromDate),
+          sql`${pageActivityLogs.location} IS NOT NULL`,
+        ),
+      )
+      .groupBy(pageActivityLogs.location)
+      .orderBy(desc(count()));
+  }
+
+  /**
+   * Get user page journey
+   */
+  async getUserPageJourney(userId: string, days: number): Promise<any[]> {
+    const fromDate = new Date();
+    fromDate.setDate(fromDate.getDate() - days);
+
+    return await this.db
+      .select({
+        sessionId: sql<string>`CONCAT(DATE(${pageActivityLogs.createdAt}), '_', ${pageActivityLogs.userId})`,
+        startTime: sql<Date>`MIN(${pageActivityLogs.createdAt})`,
+        endTime: sql<Date>`MAX(${pageActivityLogs.createdAt})`,
+        pagesVisited: sql<string[]>`ARRAY_AGG(DISTINCT ${pageActivityLogs.path})`,
+        actions: sql<string[]>`ARRAY_AGG(DISTINCT ${pageActivityLogs.method})`,
+        visitCount: count(),
+      })
+      .from(pageActivityLogs)
+      .where(
+        and(
+          eq(pageActivityLogs.userId, userId),
+          gte(pageActivityLogs.createdAt, fromDate),
+        ),
+      )
+      .groupBy(sql`DATE(${pageActivityLogs.createdAt})`, pageActivityLogs.userId)
+      .orderBy(sql`DATE(${pageActivityLogs.createdAt})`);
+  }
+
+  /**
+   * Get response time percentiles
+   */
+  async getResponseTimePercentiles(days: number): Promise<any> {
+    try {
+      console.log('PageActivityLogRepository.getResponseTimePercentiles called with:', { days });
+      const fromDate = new Date();
+      fromDate.setDate(fromDate.getDate() - days);
+
+      // Use a more compatible approach with raw SQL for PostgreSQL
+      const result = await this.db.execute(sql`
+        WITH response_times AS (
+          SELECT response_time 
+          FROM page_activity_logs 
+          WHERE created_at >= ${fromDate} 
+          AND response_time IS NOT NULL
+        )
+        SELECT 
+          percentile_cont(0.5) WITHIN GROUP (ORDER BY response_time) as p50,
+          percentile_cont(0.75) WITHIN GROUP (ORDER BY response_time) as p75,
+          percentile_cont(0.9) WITHIN GROUP (ORDER BY response_time) as p90,
+          percentile_cont(0.95) WITHIN GROUP (ORDER BY response_time) as p95,
+          percentile_cont(0.99) WITHIN GROUP (ORDER BY response_time) as p99
+        FROM response_times
+      `);
+
+      // Access the result correctly - Drizzle returns RowList which is array-like
+      const percentiles = (result as any)[0] || {
+        p50: 0,
+        p75: 0,
+        p90: 0,
+        p95: 0,
+        p99: 0,
+      };
+
+      console.log('Percentiles query result:', percentiles);
+      return percentiles;
+    } catch (error) {
+      console.error('Error in getResponseTimePercentiles repository:', error);
+      // Return default values if the query fails
+      return {
+        p50: 0,
+        p75: 0,
+        p90: 0,
+        p95: 0,
+        p99: 0,
+      };
+    }
+  }
+
+  /**
+   * Get error rate analysis
+   */
+  async getErrorRateAnalysis(days: number): Promise<any> {
+    const fromDate = new Date();
+    fromDate.setDate(fromDate.getDate() - days);
+
+    const whereClause = gte(pageActivityLogs.createdAt, fromDate);
+
+    const [
+      totalRequests,
+      errorCount,
+      errorsByPath,
+      errorsByStatusCode,
+    ] = await Promise.all([
+      // Total requests
+      this.db
+        .select({ count: count() })
+        .from(pageActivityLogs)
+        .where(whereClause),
+
+      // Error count (4xx and 5xx status codes)
+      this.db
+        .select({ count: count() })
+        .from(pageActivityLogs)
+        .where(
+          and(
+            whereClause,
+            sql`${pageActivityLogs.statusCode} >= 400`,
+          ),
+        ),
+
+      // Errors by path
+      this.db
+        .select({
+          path: pageActivityLogs.path,
+          errorCount: sql<number>`SUM(CASE WHEN ${pageActivityLogs.statusCode} >= 400 THEN 1 ELSE 0 END)`,
+          successCount: sql<number>`SUM(CASE WHEN ${pageActivityLogs.statusCode} < 400 THEN 1 ELSE 0 END)`,
+          totalCount: count(),
+        })
+        .from(pageActivityLogs)
+        .where(whereClause)
+        .groupBy(pageActivityLogs.path)
+        .orderBy(desc(count()))
+        .limit(20),
+
+      // Errors by status code
+      this.db
+        .select({
+          statusCode: pageActivityLogs.statusCode,
+          count: count(),
+        })
+        .from(pageActivityLogs)
+        .where(
+          and(
+            whereClause,
+            sql`${pageActivityLogs.statusCode} >= 400`,
+          ),
+        )
+        .groupBy(pageActivityLogs.statusCode)
+        .orderBy(desc(count())),
+    ]);
+
+    const total = totalRequests[0]?.count || 0;
+    const errors = errorCount[0]?.count || 0;
+    const errorRate = total > 0 ? Number(((errors / total) * 100).toFixed(2)) : 0;
+
+    // Calculate error rates by path
+    const byPath = errorsByPath.map((row) => ({
+      path: row.path,
+      errorCount: Number(row.errorCount),
+      successCount: Number(row.successCount),
+      totalCount: Number(row.totalCount),
+      errorRate: Number(row.totalCount) > 0 ? Number(((Number(row.errorCount) / Number(row.totalCount)) * 100).toFixed(2)) : 0,
+    }));
+
+    // Format status code distribution
+    const byStatusCode = errorsByStatusCode.reduce((acc, row) => {
+      acc[row.statusCode] = Number(row.count);
+      return acc;
+    }, {} as Record<string, number>);
+
+    return {
+      summary: {
+        totalRequests: total,
+        errorCount: errors,
+        errorRate,
+      },
+      byPath,
+      byStatusCode,
+    };
+  }
+
+  /**
+   * Get device analytics from user agents
+   */
+  async getDeviceAnalytics(days: number): Promise<any[]> {
+    const fromDate = new Date();
+    fromDate.setDate(fromDate.getDate() - days);
+
+    return await this.db
+      .select({
+        userAgent: pageActivityLogs.userAgent,
+        loginCount: count(),
+        uniqueIps: sql<number>`COUNT(DISTINCT ${pageActivityLogs.ipAddress})`,
+        locations: sql<string[]>`ARRAY_AGG(DISTINCT ${pageActivityLogs.location})`,
+      })
+      .from(pageActivityLogs)
+      .where(
+        and(
+          gte(pageActivityLogs.createdAt, fromDate),
+          sql`${pageActivityLogs.userAgent} IS NOT NULL`,
+        ),
+      )
+      .groupBy(pageActivityLogs.userAgent)
+      .orderBy(desc(count()))
+      .limit(50);
+  }
+
+  /**
+   * Get response time analysis by path
+   */
+  async getResponseTimeByPath(days: number): Promise<any[]> {
+    const fromDate = new Date();
+    fromDate.setDate(fromDate.getDate() - days);
+
+    return await this.db
+      .select({
+        path: pageActivityLogs.path,
+        avgResponseTime: sql<number>`AVG(${pageActivityLogs.responseTime})`,
+        maxResponseTime: sql<number>`MAX(${pageActivityLogs.responseTime})`,
+        requestCount: count(),
+      })
+      .from(pageActivityLogs)
+      .where(
+        and(
+          gte(pageActivityLogs.createdAt, fromDate),
+          sql`${pageActivityLogs.responseTime} IS NOT NULL`,
+        ),
+      )
+      .groupBy(pageActivityLogs.path)
+      .orderBy(desc(count()))
+      .limit(20);
+  }
+
+  /**
+   * Get weekly patterns (day of week)
+   */
+  async getWeeklyPatterns(days: number): Promise<any[]> {
+    const fromDate = new Date();
+    fromDate.setDate(fromDate.getDate() - days);
+
+    return await this.db
+      .select({
+        day: sql<number>`EXTRACT(DOW FROM ${pageActivityLogs.createdAt})`,
+        totalCount: count(),
+        uniqueUsers: sql<number>`COUNT(DISTINCT ${pageActivityLogs.userId})`,
+      })
+      .from(pageActivityLogs)
+      .where(gte(pageActivityLogs.createdAt, fromDate))
+      .groupBy(sql`EXTRACT(DOW FROM ${pageActivityLogs.createdAt})`)
+      .orderBy(sql`EXTRACT(DOW FROM ${pageActivityLogs.createdAt})`);
+  }
 }
 
