@@ -229,7 +229,6 @@ export class ActivityLoggerService {
    */
   async getMostActiveUsers(limit: number = 10, range: string = 'week') {
     try {
-      console.log('ActivityLoggerService.getMostActiveUsers called with:', { limit, range });
       const rangeInDays: Record<string, number> = {
         today: 1,
         week: 7,
@@ -239,10 +238,8 @@ export class ActivityLoggerService {
       };
 
       const days = rangeInDays[range] ?? 7;
-      console.log('Calculated days:', days);
       
       const users = await this.authActivityLogRepository.getMostActiveUsers(limit, days);
-      console.log('Repository returned users:', users);
       
       // Enrich with page visit counts
       const enrichedUsers = await Promise.all(
@@ -259,7 +256,6 @@ export class ActivityLoggerService {
               lastActive: user.lastActive,
             };
           } catch (err) {
-            console.error('Error enriching user:', user, err);
             throw err;
           }
         }),
@@ -269,10 +265,8 @@ export class ActivityLoggerService {
         data: enrichedUsers,
         period: range,
       };
-      console.log('Final result:', result);
       return result;
     } catch (error) {
-      console.error('Error in getMostActiveUsers service:', error);
       throw error;
     }
   }
@@ -326,6 +320,7 @@ export class ActivityLoggerService {
       this.authActivityLogRepository.getAuthByLocation(days),
       this.pageActivityLogRepository.getPageViewsByLocation(days),
     ]);
+    // console.log(authByLocation, pageViewsByLocation)
 
     // Calculate failure rates for auth locations
     const authWithFailureRates = authByLocation.map((location) => {
@@ -557,7 +552,6 @@ export class ActivityLoggerService {
    */
   async getResponseTimeAnalysis(range: string = 'week') {
     try {
-      console.log('ActivityLoggerService.getResponseTimeAnalysis called with:', { range });
       const rangeInDays: Record<string, number> = {
         today: 1,
         week: 7,
@@ -567,13 +561,10 @@ export class ActivityLoggerService {
       };
 
       const days = rangeInDays[range] ?? 7;
-      console.log('Calculated days:', days);
-      
+
       const percentiles = await this.pageActivityLogRepository.getResponseTimePercentiles(days);
-      console.log('Percentiles result:', percentiles);
       
       const byPath = await this.pageActivityLogRepository.getResponseTimeByPath(days);
-      console.log('ByPath result:', byPath);
 
       const result = {
         percentiles,
@@ -584,10 +575,8 @@ export class ActivityLoggerService {
           requestCount: Number(row.requestCount),
         })),
       };
-      console.log('Final result:', result);
       return result;
     } catch (error) {
-      console.error('Error in getResponseTimeAnalysis service:', error);
       throw error;
     }
   }
