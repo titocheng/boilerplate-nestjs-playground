@@ -119,7 +119,11 @@ describe('ActivityLoggerService', () => {
 
       await service.logAuthEvent(data);
 
-      expect(authRepository.countFailedAttempts).toHaveBeenCalledWith('192.168.1.1', 'testuser', 15);
+      expect(authRepository.countFailedAttempts).toHaveBeenCalledWith(
+        '192.168.1.1',
+        'testuser',
+        15,
+      );
       expect(authRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({
           attempts: 4, // 3 + 1
@@ -294,13 +298,9 @@ describe('ActivityLoggerService', () => {
 
   describe('getPeakUsageHours', () => {
     it('should get peak usage hours for both auth and page activity', async () => {
-      const mockAuthHours = [
-        { hour: 9, successCount: 50, failureCount: 5, totalCount: 55 },
-      ];
+      const mockAuthHours = [{ hour: 9, successCount: 50, failureCount: 5, totalCount: 55 }];
 
-      const mockPageHours = [
-        { hour: 9, visitCount: 100, uniqueUsers: 20, totalCount: 100 },
-      ];
+      const mockPageHours = [{ hour: 9, visitCount: 100, uniqueUsers: 20, totalCount: 100 }];
 
       authRepository.getPeakUsageHours.mockResolvedValue(mockAuthHours);
       pageRepository.getPeakUsageHours.mockResolvedValue(mockPageHours);
@@ -317,9 +317,27 @@ describe('ActivityLoggerService', () => {
   describe('getBruteForceAnalysis', () => {
     it('should get brute force analysis with summary statistics', async () => {
       const mockAnalysis = [
-        { ipAddress: '192.168.1.1', failedAttempts: 20, uniqueUsernames: 5, firstAttempt: new Date(), lastAttempt: new Date() },
-        { ipAddress: '192.168.1.2', failedAttempts: 8, uniqueUsernames: 2, firstAttempt: new Date(), lastAttempt: new Date() },
-        { ipAddress: '192.168.1.3', failedAttempts: 15, uniqueUsernames: 3, firstAttempt: new Date(), lastAttempt: new Date() },
+        {
+          ipAddress: '192.168.1.1',
+          failedAttempts: 20,
+          uniqueUsernames: 5,
+          firstAttempt: new Date(),
+          lastAttempt: new Date(),
+        },
+        {
+          ipAddress: '192.168.1.2',
+          failedAttempts: 8,
+          uniqueUsernames: 2,
+          firstAttempt: new Date(),
+          lastAttempt: new Date(),
+        },
+        {
+          ipAddress: '192.168.1.3',
+          failedAttempts: 15,
+          uniqueUsernames: 3,
+          firstAttempt: new Date(),
+          lastAttempt: new Date(),
+        },
       ];
 
       authRepository.getBruteForceAnalysis.mockResolvedValue(mockAnalysis);
@@ -415,7 +433,9 @@ describe('ActivityLoggerService', () => {
     it('should get error rate analysis', async () => {
       const mockAnalysis = {
         summary: { totalRequests: 1000, errorCount: 50, errorRate: 5 },
-        byPath: [{ path: '/api/users', errorCount: 20, successCount: 180, totalCount: 200, errorRate: 10 }],
+        byPath: [
+          { path: '/api/users', errorCount: 20, successCount: 180, totalCount: 200, errorRate: 10 },
+        ],
         byStatusCode: { '404': 30, '500': 20 },
       };
 

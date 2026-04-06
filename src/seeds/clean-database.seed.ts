@@ -61,9 +61,9 @@ async function clearDatabase() {
     // Clear each table
     for (const tableName of TABLES_TO_CLEAR) {
       console.log(`  🗑️  Clearing table '${tableName}'...`);
-      
+
       const result = await client.unsafe(`DELETE FROM ${tableName};`);
-      
+
       // Get the count of deleted rows
       const count = result.count || 0;
       console.log(`     ✅ Deleted ${count} rows from '${tableName}'`);
@@ -94,4 +94,3 @@ clearDatabase()
     console.error('\n💥 Database clearing failed:', error);
     process.exit(1);
   });
-

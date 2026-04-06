@@ -82,98 +82,88 @@ export class PageActivityLogRepository extends BaseRepository {
       quarter: 90,
       year: 365,
     };
-  
+
     const days = rangeInDays[range] ?? 7;
-  
+
     const fromDate = new Date();
     fromDate.setDate(fromDate.getDate() - days);
-  
+
     const whereClause = gte(pageActivityLogs.createdAt, fromDate);
-  
-    const [
-      totalResult,
-      uniqueUsersResult,
-      avgResponseTimeResult,
-      topPages,
-      trendResult
-    ] = await Promise.all([
-      // Total visits
-      this.db
-        .select({ count: count() })
-        .from(pageActivityLogs)
-        .where(whereClause),
-  
-      // Unique users
-      this.db
-        .select({
-          count: sql<number>`COUNT(DISTINCT ${pageActivityLogs.userId})`,
-        })
-        .from(pageActivityLogs)
-        .where(whereClause),
-  
-      // Average response time
-      this.db
-        .select({
-          avg: sql<number>`AVG(${pageActivityLogs.responseTime})`,
-        })
-        .from(pageActivityLogs)
-        .where(whereClause),
-  
-      // Top pages
-      this.db
-        .select({
-          path: pageActivityLogs.path,
-          count: count(),
-        })
-        .from(pageActivityLogs)
-        .where(whereClause)
-        .groupBy(pageActivityLogs.path)
-        .orderBy(desc(count()))
-        .limit(10),
-  
-      // 🔥 Visits per day (for chart)
-      this.db
-        .select({
-          date: sql<string>`DATE(${pageActivityLogs.createdAt})`,
-          count: count(),
-        })
-        .from(pageActivityLogs)
-        .where(whereClause)
-        .groupBy(sql`DATE(${pageActivityLogs.createdAt})`)
-        .orderBy(sql`DATE(${pageActivityLogs.createdAt})`)
-    ]);
-  
+
+    const [totalResult, uniqueUsersResult, avgResponseTimeResult, topPages, trendResult] =
+      await Promise.all([
+        // Total visits
+        this.db.select({ count: count() }).from(pageActivityLogs).where(whereClause),
+
+        // Unique users
+        this.db
+          .select({
+            count: sql<number>`COUNT(DISTINCT ${pageActivityLogs.userId})`,
+          })
+          .from(pageActivityLogs)
+          .where(whereClause),
+
+        // Average response time
+        this.db
+          .select({
+            avg: sql<number>`AVG(${pageActivityLogs.responseTime})`,
+          })
+          .from(pageActivityLogs)
+          .where(whereClause),
+
+        // Top pages
+        this.db
+          .select({
+            path: pageActivityLogs.path,
+            count: count(),
+          })
+          .from(pageActivityLogs)
+          .where(whereClause)
+          .groupBy(pageActivityLogs.path)
+          .orderBy(desc(count()))
+          .limit(10),
+
+        // 🔥 Visits per day (for chart)
+        this.db
+          .select({
+            date: sql<string>`DATE(${pageActivityLogs.createdAt})`,
+            count: count(),
+          })
+          .from(pageActivityLogs)
+          .where(whereClause)
+          .groupBy(sql`DATE(${pageActivityLogs.createdAt})`)
+          .orderBy(sql`DATE(${pageActivityLogs.createdAt})`),
+      ]);
+
     const totalVisits = totalResult[0]?.count ?? 0;
     const uniqueUsers = uniqueUsersResult[0]?.count ?? 0;
     const avgResponseTime = Math.round(avgResponseTimeResult[0]?.avg ?? 0);
-  
+
     // 🔥 Prepare trend chart data (fill missing dates)
-    const trendMap = new Map(
-      trendResult.map((r) => [r.date, Number(r.count)])
-    );
-  
+    const trendMap = new Map(trendResult.map((r) => [r.date, Number(r.count)]));
+
     const labels: string[] = [];
     const data: number[] = [];
-  
+
     for (let i = days; i >= 0; i--) {
       const d = new Date();
       d.setDate(d.getDate() - i);
-  
+
       const formatted = d.toISOString().split('T')[0];
-  
+
       labels.push(formatted);
       data.push(trendMap.get(formatted) ?? 0);
     }
-  
+
     return {
       summary: {
         totalVisits,
         uniqueUsers,
         avgResponseTime,
       },
-  
+
       topPages,
-  
+
       trendChart: {
         labels,
         datasets: [
@@ -184,7 +174,7 @@ export class PageActivityLogRepository extends BaseRepository {
         ],
       },
     };
-  }  
+  }
 
   /**
    * Delete old logs
@@ -197,7 +187,7 @@ export class PageActivityLogRepository extends BaseRepository {
       .delete(pageActivityLogs)
       .where(sql`${pageActivityLogs.createdAt} < ${cutoffDate.toISOString()}`);
   }
-  
+
   /**
    * Get peak usage hours
    */
@@ -258,12 +248,7 @@ export class PageActivityLogRepository extends BaseRepository {
         visitCount: count(),
       })
       .from(pageActivityLogs)
-      .where(
-        and(
-          eq(pageActivityLogs.userId, userId),
-          gte(pageActivityLogs.createdAt, fromDate),
-        ),
-      )
+      .where(and(eq(pageActivityLogs.userId, userId), gte(pageActivityLogs.createdAt, fromDate)))
       .groupBy(sql`DATE(${pageActivityLogs.createdAt})`, pageActivityLogs.userId)
       .orderBy(sql`DATE(${pageActivityLogs.createdAt})`);
   }
@@ -327,28 +312,15 @@ export class PageActivityLogRepository extends BaseRepository {
 
     const whereClause = gte(pageActivityLogs.createdAt, fromDate);
 
-    const [
-      totalRequests,
-      errorCount,
-      errorsByPath,
-      errorsByStatusCode,
-    ] = await Promise.all([
+    const [totalRequests, errorCount, errorsByPath, errorsByStatusCode] = await Promise.all([
       // Total requests
-      this.db
-        .select({ count: count() })
-        .from(pageActivityLogs)
-        .where(whereClause),
+      this.db.select({ count: count() }).from(pageActivityLogs).where(whereClause),
 
       // Error count (4xx and 5xx status codes)
       this.db
         .select({ count: count() })
         .from(pageActivityLogs)
-        .where(
-          and(
-            whereClause,
-            sql`${pageActivityLogs.statusCode} >= 400`,
-          ),
-        ),
+        .where(and(whereClause, sql`${pageActivityLogs.statusCode} >= 400`)),
 
       // Errors by path
       this.db
@@ -371,12 +343,7 @@ export class PageActivityLogRepository extends BaseRepository {
           count: count(),
         })
         .from(pageActivityLogs)
-        .where(
-          and(
-            whereClause,
-            sql`${pageActivityLogs.statusCode} >= 400`,
-          ),
-        )
+        .where(and(whereClause, sql`${pageActivityLogs.statusCode} >= 400`))
         .groupBy(pageActivityLogs.statusCode)
         .orderBy(desc(count())),
     ]);
@@ -391,14 +358,20 @@ export class PageActivityLogRepository extends BaseRepository {
       errorCount: Number(row.errorCount),
       successCount: Number(row.successCount),
       totalCount: Number(row.totalCount),
-      errorRate: Number(row.totalCount) > 0 ? Number(((Number(row.errorCount) / Number(row.totalCount)) * 100).toFixed(2)) : 0,
+      errorRate:
+        Number(row.totalCount) > 0
+          ? Number(((Number(row.errorCount) / Number(row.totalCount)) * 100).toFixed(2))
+          : 0,
     }));
 
     // Format status code distribution
-    const byStatusCode = errorsByStatusCode.reduce((acc, row) => {
-      acc[row.statusCode] = Number(row.count);
-      return acc;
-    }, {} as Record<string, number>);
+    const byStatusCode = errorsByStatusCode.reduce(
+      (acc, row) => {
+        acc[row.statusCode] = Number(row.count);
+        return acc;
+      },
+      {} as Record<string, number>,
+    );
 
     return {
       summary: {
@@ -482,4 +455,3 @@ export class PageActivityLogRepository extends BaseRepository {
       .orderBy(sql`EXTRACT(DOW FROM ${pageActivityLogs.createdAt})`);
   }
 }
-

@@ -28,7 +28,12 @@ export class ActivityLoggerService {
       // Calculate attempts if this is a failed login
       let attempts = data.attempts || 1;
       if (data.status === 'failure' && data.ipAddress) {
-        attempts = (await this.authActivityLogRepository.countFailedAttempts(data.ipAddress, data.username, 15)) + 1;
+        attempts =
+          (await this.authActivityLogRepository.countFailedAttempts(
+            data.ipAddress,
+            data.username,
+            15,
+          )) + 1;
       }
 
       await this.authActivityLogRepository.create({
@@ -51,7 +56,12 @@ export class ActivityLoggerService {
           const location = data.ipAddress ? await IpLocationHelper.resolve(data.ipAddress) : null;
           let attempts = data.attempts || 1;
           if (data.status === 'failure' && data.ipAddress) {
-            attempts = (await this.authActivityLogRepository.countFailedAttempts(data.ipAddress, data.username, 15)) + 1;
+            attempts =
+              (await this.authActivityLogRepository.countFailedAttempts(
+                data.ipAddress,
+                data.username,
+                15,
+              )) + 1;
           }
 
           await this.authActivityLogRepository.create({
@@ -65,7 +75,9 @@ export class ActivityLoggerService {
             ipAddress: data.ipAddress || null,
             userAgent: data.userAgent || null,
             location: location || null,
-            metadata: data.metadata ? { ...data.metadata, deletedUser: data.userId } : { deletedUser: data.userId },
+            metadata: data.metadata
+              ? { ...data.metadata, deletedUser: data.userId }
+              : { deletedUser: data.userId },
           });
         } catch (retryError) {
           this.logger.error(`Failed to log auth event after retry: ${retryError.message}`);
@@ -117,7 +129,9 @@ export class ActivityLoggerService {
             userAgent: data.userAgent || null,
             location: location || null,
             referrer: data.referrer || null,
-            metadata: data.metadata ? { ...data.metadata, deletedUser: data.userId } : { deletedUser: data.userId },
+            metadata: data.metadata
+              ? { ...data.metadata, deletedUser: data.userId }
+              : { deletedUser: data.userId },
           });
         } catch (retryError) {
           this.logger.error(`Failed to log page visit after retry: ${retryError.message}`);
@@ -238,16 +252,22 @@ export class ActivityLoggerService {
       };
 
       const days = rangeInDays[range] ?? 7;
-      
+
       const users = await this.authActivityLogRepository.getMostActiveUsers(limit, days);
-      
+
       // Enrich with page visit counts
       const enrichedUsers = await Promise.all(
         users.map(async (user) => {
           try {
-            const pageVisits = await this.pageActivityLogRepository.getUserPageJourney(user.userId, days);
-            const totalPageVisits = pageVisits.reduce((sum, session) => sum + session.visitCount, 0);
-            
+            const pageVisits = await this.pageActivityLogRepository.getUserPageJourney(
+              user.userId,
+              days,
+            );
+            const totalPageVisits = pageVisits.reduce(
+              (sum, session) => sum + session.visitCount,
+              0,
+            );
+
             return {
               userId: user.userId,
               username: user.username,
@@ -294,7 +314,9 @@ export class ActivityLoggerService {
         endTime: session.endTime,
         pagesVisited: session.pagesVisited,
         actions: session.actions,
-        duration: Math.round((new Date(session.endTime).getTime() - new Date(session.startTime).getTime()) / 60000), // minutes
+        duration: Math.round(
+          (new Date(session.endTime).getTime() - new Date(session.startTime).getTime()) / 60000,
+        ), // minutes
       })),
     };
   }
@@ -325,7 +347,8 @@ export class ActivityLoggerService {
     // Calculate failure rates for auth locations
     const authWithFailureRates = authByLocation.map((location) => {
       const total = Number(location.totalCount);
-      const failureRate = total > 0 ? Number(((Number(location.failureCount) / total) * 100).toFixed(2)) : 0;
+      const failureRate =
+        total > 0 ? Number(((Number(location.failureCount) / total) * 100).toFixed(2)) : 0;
       return {
         location: location.location,
         successCount: Number(location.successCount),
@@ -345,7 +368,7 @@ export class ActivityLoggerService {
    */
   async getSuspiciousLocations(threshold: number = 5) {
     const locations = await this.authActivityLogRepository.getSuspiciousLocations(threshold);
-    
+
     // Calculate risk levels
     const locationsWithRisk = locations.map((location) => {
       const failedAttempts = Number(location.failedAttempts);
@@ -447,7 +470,7 @@ export class ActivityLoggerService {
    */
   async getBruteForceAnalysis(timeWindow: number = 60) {
     const analysis = await this.authActivityLogRepository.getBruteForceAnalysis(timeWindow);
-    
+
     // Calculate summary statistics
     const totalSuspiciousIps = analysis.length;
     const totalFailedAttempts = analysis.reduce((sum, ip) => sum + Number(ip.failedAttempts), 0);
@@ -476,16 +499,22 @@ export class ActivityLoggerService {
    */
   async getIpReputation() {
     const scores = await this.authActivityLogRepository.getIpReputationScores();
-    
+
     // Calculate risk scores and levels
     const scoresWithRisk = scores.map((ip) => {
       const total = Number(ip.totalAttempts);
-      const successRate = total > 0 ? Number(((Number(ip.successCount) / total) * 100).toFixed(2)) : 0;
+      const successRate =
+        total > 0 ? Number(((Number(ip.successCount) / total) * 100).toFixed(2)) : 0;
       const failureRate = 100 - successRate;
-      
+
       // Calculate risk score (0-100, higher is riskier)
-      const riskScore = Math.min(100, Math.round(failureRate * 0.7 + (total > 100 ? 10 : 0) + (Number(ip.uniqueUsers) > 5 ? 10 : 0)));
-      
+      const riskScore = Math.min(
+        100,
+        Math.round(
+          failureRate * 0.7 + (total > 100 ? 10 : 0) + (Number(ip.uniqueUsers) > 5 ? 10 : 0),
+        ),
+      );
+
       let riskLevel: 'low' | 'medium' | 'high' | 'critical' = 'low';
       if (riskScore >= 80) {
         riskLevel = 'critical';
@@ -523,7 +552,7 @@ export class ActivityLoggerService {
 
     const days = rangeInDays[range] ?? 7;
     const devices = await this.pageActivityLogRepository.getDeviceAnalytics(days);
-    
+
     // Calculate suspicious devices
     const devicesWithSuspicion = devices.map((device) => {
       const loginCount = Number(device.loginCount);
@@ -563,7 +592,7 @@ export class ActivityLoggerService {
       const days = rangeInDays[range] ?? 7;
 
       const percentiles = await this.pageActivityLogRepository.getResponseTimePercentiles(days);
-      
+
       const byPath = await this.pageActivityLogRepository.getResponseTimeByPath(days);
 
       const result = {

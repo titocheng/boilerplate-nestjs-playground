@@ -15,4 +15,3 @@ export abstract class BaseRepository {
     this.db = drizzleService.db;
   }
 }
-

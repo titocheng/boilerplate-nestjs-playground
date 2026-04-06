@@ -92,11 +92,18 @@ export class RbacService {
 
     // Get permissions from roles
     const rolePermissions = await this.roleRepository.getModelPermissions(userId, 'User');
-    rolePermissions.filter(p => p.guardName === guardName).forEach((p) => permissions.add(p.name));
+    rolePermissions
+      .filter((p) => p.guardName === guardName)
+      .forEach((p) => permissions.add(p.name));
 
     // Get direct permissions
-    const directPermissions = await this.permissionRepository.getModelDirectPermissions(userId, 'User');
-    directPermissions.filter(p => p.guardName === guardName).forEach((p) => permissions.add(p.name));
+    const directPermissions = await this.permissionRepository.getModelDirectPermissions(
+      userId,
+      'User',
+    );
+    directPermissions
+      .filter((p) => p.guardName === guardName)
+      .forEach((p) => permissions.add(p.name));
 
     return permissions;
   }
@@ -109,7 +116,7 @@ export class RbacService {
    */
   async getUserRoles(userId: string, guardName: string = 'web') {
     const userRoles = await this.roleRepository.getModelRoles(userId, 'User');
-    return userRoles.filter(role => role.guardName === guardName);
+    return userRoles.filter((role) => role.guardName === guardName);
   }
 
   /**

@@ -26,4 +26,3 @@ export class AnalyticsQueryDto {
   @Max(100)
   limit?: number = 10;
 }
-

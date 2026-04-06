@@ -47,4 +47,3 @@ export class QueryAuthLogsDto {
   @Min(0)
   offset?: number = 0;
 }
-

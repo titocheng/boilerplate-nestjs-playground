@@ -13,6 +13,7 @@ import { RoleRepository } from './role.repository';
 import { PermissionRepository } from './permission.repository';
 import { AuthActivityLogRepository } from './auth-activity-log.repository';
 import { PageActivityLogRepository } from './page-activity-log.repository';
+import { OrganizationRepository } from './organization.repository';
 
 const repositories = [
   UserRepository,
@@ -26,6 +27,7 @@ const repositories = [
   PermissionRepository,
   AuthActivityLogRepository,
   PageActivityLogRepository,
+  OrganizationRepository,
 ];
 
 @Global()
@@ -35,4 +37,3 @@ const repositories = [
   exports: [...repositories],
 })
 export class RepositoriesModule {}
-

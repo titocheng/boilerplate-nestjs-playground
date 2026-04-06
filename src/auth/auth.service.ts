@@ -243,7 +243,7 @@ export class AuthService {
     });
 
     const role = await this.roleRepository.getModelRoles(user.id);
-    
+
     return {
       message: 'Login successful',
       tokens: {
@@ -283,7 +283,7 @@ export class AuthService {
       userId: user.id,
       expiresAt: refreshTokenExpiration,
     });
-    
+
     const role = await this.roleRepository.getModelRoles(user.id);
 
     return {

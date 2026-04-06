@@ -25,12 +25,12 @@ async function bootstrap() {
     new ValidationPipe({
       exceptionFactory: (errors) => {
         const formattedErrors = {};
-  
-        errors.forEach(err => {
+
+        errors.forEach((err) => {
           const firstError = Object.values(err.constraints ?? {})[0];
           formattedErrors[err.property] = firstError;
         });
-  
+
         return new BadRequestException({
           errors: formattedErrors,
         });

@@ -13,4 +13,3 @@ import { RbacModule } from '../rbac/rbac.module';
   exports: [ActivityLoggerService],
 })
 export class ActivityLoggerModule {}
-

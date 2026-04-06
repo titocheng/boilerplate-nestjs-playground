@@ -75,4 +75,3 @@ export class MfaBackupCodeRepository extends BaseRepository {
     return codes.length;
   }
 }
-

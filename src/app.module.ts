@@ -10,6 +10,7 @@ import { MailModule } from './mail/mail.module';
 import { MfaModule } from './mfa/mfa.module';
 import { RbacModule } from './rbac/rbac.module';
 import { ActivityLoggerModule } from './activity-logger/activity-logger.module';
+import { OrganizationsModule } from './organizations/organizations.module';
 import configuration from './config/configuration';
 
 @Module({
@@ -33,6 +34,7 @@ import configuration from './config/configuration';
     MfaModule,
     RbacModule,
     ActivityLoggerModule,
+    OrganizationsModule,
   ],
 })
 export class AppModule {}

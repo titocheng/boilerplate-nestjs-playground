@@ -234,9 +234,7 @@ export class UsersService {
 
     // Target roles cannot include admin/super_admin unless creator is super_admin
     if (roles.length > 0) {
-      const hasRestrictedRoles = roles.some((r) =>
-        ['admin', 'super_admin'].includes(r),
-      );
+      const hasRestrictedRoles = roles.some((r) => ['admin', 'super_admin'].includes(r));
 
       if (hasRestrictedRoles && !isSuperAdmin) {
         throw new BadRequestException('Only super_admin can assign admin or super_admin roles');

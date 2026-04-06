@@ -31,7 +31,7 @@ describe('AuthActivityLogRepository', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthActivityLogRepository,
@@ -81,10 +81,22 @@ describe('AuthActivityLogRepository', () => {
   describe('query', () => {
     it('should query auth logs with filters', async () => {
       const mockLogs = [
-        { id: '1', userId: 'user-123', username: 'testuser', eventType: 'login', status: 'success' },
-        { id: '2', userId: 'user-456', username: 'testuser2', eventType: 'logout', status: 'success' },
+        {
+          id: '1',
+          userId: 'user-123',
+          username: 'testuser',
+          eventType: 'login',
+          status: 'success',
+        },
+        {
+          id: '2',
+          userId: 'user-456',
+          username: 'testuser2',
+          eventType: 'logout',
+          status: 'success',
+        },
       ];
-      
+
       mockQueryBuilder.where.mockReturnThis();
       mockQueryBuilder.orderBy.mockReturnThis();
       mockQueryBuilder.limit.mockReturnThis();
@@ -109,7 +121,7 @@ describe('AuthActivityLogRepository', () => {
   describe('countFailedAttempts', () => {
     it('should count failed attempts within time window', async () => {
       const mockCount = [{ count: 5 }];
-      
+
       mockQueryBuilder.where.mockReturnThis();
       mockQueryBuilder.offset.mockResolvedValue(mockCount);
 

@@ -110,7 +110,11 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Logout user' })
   @ApiResponse({ status: 200, description: 'Logged out successfully' })
-  async logout(@CurrentUser('id') userId: string, @Body() refreshTokenDto: RefreshTokenDto, @Req() req: Request) {
+  async logout(
+    @CurrentUser('id') userId: string,
+    @Body() refreshTokenDto: RefreshTokenDto,
+    @Req() req: Request,
+  ) {
     return this.authService.logout(userId, refreshTokenDto.refreshToken, {
       ip: req.ip || req.socket?.remoteAddress || '',
       userAgent: req.headers['user-agent'] || '',

@@ -49,7 +49,6 @@ export class CreateUserDto {
   @IsOptional()
   sendWelcomeEmail?: boolean = true;
 
-  
   @ApiProperty({ example: 'John' })
   @IsString()
   @IsOptional()

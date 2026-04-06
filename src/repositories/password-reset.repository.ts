@@ -51,9 +51,6 @@ export class PasswordResetRepository extends BaseRepository {
   async deleteUnusedByUserId(userId: string) {
     await this.db
       .delete(passwordResetTokens)
-      .where(
-        and(eq(passwordResetTokens.userId, userId), eq(passwordResetTokens.used, false)),
-      );
+      .where(and(eq(passwordResetTokens.userId, userId), eq(passwordResetTokens.used, false)));
   }
 }
-

@@ -30,9 +30,7 @@ export class RbacRolesGuard implements CanActivate {
     const hasAnyRole = await this.rbacService.userHasAnyRole(user.id, requiredRoles);
 
     if (!hasAnyRole) {
-      throw new ForbiddenException(
-        'You do not have the required role, please contact support.',
-      );
+      throw new ForbiddenException('You do not have the required role, please contact support.');
     }
 
     return true;

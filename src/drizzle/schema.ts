@@ -229,6 +229,9 @@ export const usersRelations = relations(users, ({ many }) => ({
   mfaVerificationAttempts: many(mfaVerificationAttempts),
   authActivityLogs: many(authActivityLogs),
   pageActivityLogs: many(pageActivityLogs),
+  organizationsAsCreator: many(organizations, { relationName: 'created_by' }),
+  organizationMemberships: many(organizationMembers),
+  sentInvitations: many(organizationInvitations),
 }));
 
 export const refreshTokensRelations = relations(refreshTokens, ({ one }) => ({
@@ -296,6 +299,125 @@ export const modelHasPermissionsRelations = relations(modelHasPermissions, ({ on
 }));
 
 // ============================================
+// Organization Tables
+// ============================================
+
+// Organizations table
+export const organizations = pgTable(
+  'organizations',
+  {
+    id: text('id').primaryKey(),
+    name: varchar('name', { length: 255 }).notNull(),
+    slug: varchar('slug', { length: 255 }).notNull().unique(),
+    description: text('description'),
+    logoUrl: varchar('logo_url', { length: 2048 }),
+    website: varchar('website', { length: 2048 }),
+    isActive: boolean('is_active').default(true).notNull(),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => ({
+    slugIdx: index('organizations_slug_idx').on(table.slug),
+    createdByIdx: index('organizations_created_by_idx').on(table.createdBy),
+  }),
+);
+
+// Type exports
+export type Organization = typeof organizations.$inferSelect;
+export type NewOrganization = typeof organizations.$inferInsert;
+
+// Organization members junction table (many-to-many relationship)
+export const organizationMembers = pgTable(
+  'organization_members',
+  {
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: varchar('role', { length: 50 }).notNull(),
+    joinedAt: timestamp('joined_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.organizationId, table.userId] }),
+    userIdIdx: index('organization_members_user_id_idx').on(table.userId),
+    roleIdx: index('organization_members_role_idx').on(table.role),
+  }),
+);
+
+// Type exports
+export type OrganizationMember = typeof organizationMembers.$inferSelect;
+export type NewOrganizationMember = typeof organizationMembers.$inferInsert;
+
+// Organization invitations table
+export const organizationInvitations = pgTable(
+  'organization_invitations',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    email: varchar('email', { length: 255 }).notNull(),
+    token: varchar('token', { length: 255 }).notNull().unique(),
+    role: varchar('role', { length: 50 }).notNull(),
+    invitedBy: text('invited_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at').notNull(),
+    used: boolean('used').default(false).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => ({
+    organizationIdIdx: index('organization_invitations_organization_id_idx').on(
+      table.organizationId,
+    ),
+    emailIdx: index('organization_invitations_email_idx').on(table.email),
+    tokenIdx: index('organization_invitations_token_idx').on(table.token),
+  }),
+);
+
+// Type exports
+export type OrganizationInvitation = typeof organizationInvitations.$inferSelect;
+export type NewOrganizationInvitation = typeof organizationInvitations.$inferInsert;
+
+// Organization relations
+export const organizationsRelations = relations(organizations, ({ one, many }) => ({
+  createdBy: one(users, {
+    fields: [organizations.createdBy],
+    references: [users.id],
+  }),
+  members: many(organizationMembers),
+  invitations: many(organizationInvitations),
+}));
+
+export const organizationMembersRelations = relations(organizationMembers, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [organizationMembers.organizationId],
+    references: [organizations.id],
+  }),
+  user: one(users, {
+    fields: [organizationMembers.userId],
+    references: [users.id],
+  }),
+}));
+
+export const organizationInvitationsRelations = relations(organizationInvitations, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [organizationInvitations.organizationId],
+    references: [organizations.id],
+  }),
+  invitedBy: one(users, {
+    fields: [organizationInvitations.invitedBy],
+    references: [users.id],
+  }),
+}));
+
+// ============================================
 // Activity Logger Tables
 // ============================================
 
@@ -314,6 +436,13 @@ export const authActivityEventEnum = pgEnum('auth_activity_event', [
   'EMAIL_VERIFY',
   'TOKEN_REFRESH',
   'USER_CREATED',
+  'ORGANIZATION_CREATED',
+  'ORGANIZATION_UPDATED',
+  'ORGANIZATION_DELETED',
+  'ORGANIZATION_MEMBER_INVITED',
+  'ORGANIZATION_MEMBER_JOINED',
+  'ORGANIZATION_MEMBER_REMOVED',
+  'ORGANIZATION_MEMBER_ROLE_UPDATED',
 ]);
 
 export const authActivityStatusEnum = pgEnum('auth_activity_status', [
@@ -336,7 +465,14 @@ export type AuthActivityEvent =
   | 'PASSWORD_RESET_COMPLETE'
   | 'EMAIL_VERIFY'
   | 'TOKEN_REFRESH'
-  | 'USER_CREATED';
+  | 'USER_CREATED'
+  | 'ORGANIZATION_CREATED'
+  | 'ORGANIZATION_UPDATED'
+  | 'ORGANIZATION_DELETED'
+  | 'ORGANIZATION_MEMBER_INVITED'
+  | 'ORGANIZATION_MEMBER_JOINED'
+  | 'ORGANIZATION_MEMBER_REMOVED'
+  | 'ORGANIZATION_MEMBER_ROLE_UPDATED';
 
 export type AuthActivityStatus = 'success' | 'failure' | 'blocked';
 
@@ -355,6 +491,13 @@ export const AuthActivityEvent = {
   EMAIL_VERIFY: 'EMAIL_VERIFY' as const,
   TOKEN_REFRESH: 'TOKEN_REFRESH' as const,
   USER_CREATED: 'USER_CREATED' as const,
+  ORGANIZATION_CREATED: 'ORGANIZATION_CREATED' as const,
+  ORGANIZATION_UPDATED: 'ORGANIZATION_UPDATED' as const,
+  ORGANIZATION_DELETED: 'ORGANIZATION_DELETED' as const,
+  ORGANIZATION_MEMBER_INVITED: 'ORGANIZATION_MEMBER_INVITED' as const,
+  ORGANIZATION_MEMBER_JOINED: 'ORGANIZATION_MEMBER_JOINED' as const,
+  ORGANIZATION_MEMBER_REMOVED: 'ORGANIZATION_MEMBER_REMOVED' as const,
+  ORGANIZATION_MEMBER_ROLE_UPDATED: 'ORGANIZATION_MEMBER_ROLE_UPDATED' as const,
 };
 
 export const AuthActivityStatus = {

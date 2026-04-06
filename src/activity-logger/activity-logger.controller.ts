@@ -4,7 +4,12 @@ import { ActivityLoggerService } from './activity-logger.service';
 import { QueryAuthLogsDto } from './dto/query-auth-logs.dto';
 import { QueryPageLogsDto } from './dto/query-page-logs.dto';
 import { AnalyticsQueryDto } from './dto/analytics-query.dto';
-import { UserAnalyticsQueryDto, GeographicQueryDto, SecurityQueryDto, PerformanceQueryDto } from './dto/user-analytics-query.dto';
+import {
+  UserAnalyticsQueryDto,
+  GeographicQueryDto,
+  SecurityQueryDto,
+  PerformanceQueryDto,
+} from './dto/user-analytics-query.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../rbac/guards/permissions.guard';
 import { Permissions } from '../rbac/decorators/permissions.decorator';
@@ -159,7 +164,8 @@ export class ActivityLoggerController {
   @ApiOperation({ summary: 'Get combined dashboard summary' })
   @ApiResponse({
     status: 200,
-    description: 'Returns combined summary: logins, active users, top pages, failure rate, avg response time',
+    description:
+      'Returns combined summary: logins, active users, top pages, failure rate, avg response time',
   })
   async getDashboard(@Query() query: AnalyticsQueryDto) {
     const range = query.range as 'today' | 'week' | 'month' | 'quarter' | 'year';
@@ -182,13 +188,22 @@ export class ActivityLoggerController {
           avgResponseTime: pageStats.summary.avgResponseTime + 'ms',
         },
         metrics: {
-          totalVisits: {label: 'Total Visits', value: pageStats.summary.totalVisits},
-          uniqueUsers: {label: 'Unique Users', value: pageStats.summary.uniqueUsers},
-          avgResponseTime: {label: 'Average Response Time', value: pageStats.summary.avgResponseTime + 'ms'},
-          totalLogins: {label: 'Total Logins', value: authStats.summary.total},
-          failedLogins: {label: 'Failed Logins', value: authStats.summary.failed},
-          failureRate: {label: 'Failure Rate', value: authStats.summary.failureRate.toFixed(2) + '%'},
-          successRate: {label: 'Success Rate', value: authStats.summary.successRate.toFixed(2) + '%'},
+          totalVisits: { label: 'Total Visits', value: pageStats.summary.totalVisits },
+          uniqueUsers: { label: 'Unique Users', value: pageStats.summary.uniqueUsers },
+          avgResponseTime: {
+            label: 'Average Response Time',
+            value: pageStats.summary.avgResponseTime + 'ms',
+          },
+          totalLogins: { label: 'Total Logins', value: authStats.summary.total },
+          failedLogins: { label: 'Failed Logins', value: authStats.summary.failed },
+          failureRate: {
+            label: 'Failure Rate',
+            value: authStats.summary.failureRate.toFixed(2) + '%',
+          },
+          successRate: {
+            label: 'Success Rate',
+            value: authStats.summary.successRate.toFixed(2) + '%',
+          },
         },
         topPages: pageStats.topPages.slice(0, 5),
         chartData: {
@@ -210,7 +225,10 @@ export class ActivityLoggerController {
   @RbacRoles(Roles.SUPER_ADMIN)
   @Permissions(Perms.ACTIVITY_VIEW)
   @ApiOperation({ summary: 'Get user engagement metrics' })
-  @ApiResponse({ status: 200, description: 'Returns DAU, WAU, MAU, retention rate, and session metrics' })
+  @ApiResponse({
+    status: 200,
+    description: 'Returns DAU, WAU, MAU, retention rate, and session metrics',
+  })
   async getUserEngagement(@Query() query: UserAnalyticsQueryDto) {
     const metrics = await this.activityLoggerService.getUserEngagement(query.range);
     return { data: metrics };
@@ -220,7 +238,10 @@ export class ActivityLoggerController {
   @RbacRoles(Roles.SUPER_ADMIN)
   @Permissions(Perms.ACTIVITY_VIEW)
   @ApiOperation({ summary: 'Get most active users' })
-  @ApiResponse({ status: 200, description: 'Returns users with highest login and page visit counts' })
+  @ApiResponse({
+    status: 200,
+    description: 'Returns users with highest login and page visit counts',
+  })
   async getMostActiveUsers(@Query() query: UserAnalyticsQueryDto) {
     try {
       console.log('getMostActiveUsers called with:', { limit: query.limit, range: query.range });
@@ -356,4 +377,3 @@ export class ActivityLoggerController {
     return { data: analysis };
   }
 }
-

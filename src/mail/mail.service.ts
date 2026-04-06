@@ -158,4 +158,39 @@ export class MailService {
       `,
     });
   }
+
+  async sendOrganizationInvitationEmail(params: {
+    to: string;
+    organizationName: string;
+    organizationSlug: string;
+    invitationToken: string;
+  }) {
+    const frontendUrl = this.configService.get('frontend.url');
+    const acceptUrl = `${frontendUrl}/organizations/${params.organizationSlug}/join?token=${params.invitationToken}`;
+
+    await this.transporter.sendMail({
+      from: this.configService.get('email.from'),
+      to: params.to,
+      subject: `You're invited to join "${params.organizationName}"`,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <h2>You've been invited to join an organization!</h2>
+          <p>You have been invited to join <strong>${params.organizationName}</strong>.</p>
+          <p>Click the button below to accept the invitation:</p>
+          <div style="text-align: center; margin: 30px 0;">
+            <a href="${acceptUrl}"
+               style="background-color: #4CAF50; color: white; padding: 12px 30px;
+                      text-decoration: none; border-radius: 5px; display: inline-block;">
+              Accept Invitation
+            </a>
+          </div>
+          <p>Or copy and paste this link in your browser:</p>
+          <p style="word-break: break-all; color: #666;">${acceptUrl}</p>
+          <p style="color: #999; font-size: 12px; margin-top: 30px;">
+            This invitation link will expire in 7 days. If you don't have an account yet, you'll need to sign up first.
+          </p>
+        </div>
+      `,
+    });
+  }
 }

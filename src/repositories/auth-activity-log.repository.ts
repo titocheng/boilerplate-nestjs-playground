@@ -106,38 +106,30 @@ export class AuthActivityLogRepository extends BaseRepository {
       quarter: 90,
       year: 365,
     };
-  
+
     const days = rangeInDays[range] ?? 7;
-  
+
     const fromDate = new Date();
     fromDate.setDate(fromDate.getDate() - days);
-  
+
     const whereClause = gte(authActivityLogs.createdAt, fromDate);
-  
-    const [
-      totalResult,
-      successResult,
-      failureResult,
-      trendResult
-    ] = await Promise.all([
+
+    const [totalResult, successResult, failureResult, trendResult] = await Promise.all([
       // Total
-      this.db
-        .select({ count: count() })
-        .from(authActivityLogs)
-        .where(whereClause),
-  
+      this.db.select({ count: count() }).from(authActivityLogs).where(whereClause),
+
       // Success
       this.db
         .select({ count: count() })
         .from(authActivityLogs)
         .where(and(eq(authActivityLogs.status, 'success'), whereClause)),
-  
+
       // Failure
       this.db
         .select({ count: count() })
         .from(authActivityLogs)
         .where(and(eq(authActivityLogs.status, 'failure'), whereClause)),
-  
+
       // Logs per day
       this.db
         .select({
@@ -147,37 +139,33 @@ export class AuthActivityLogRepository extends BaseRepository {
         .from(authActivityLogs)
         .where(whereClause)
         .groupBy(sql`DATE(${authActivityLogs.createdAt})`)
-        .orderBy(sql`DATE(${authActivityLogs.createdAt})`)
+        .orderBy(sql`DATE(${authActivityLogs.createdAt})`),
     ]);
-  
+
     const total = totalResult[0]?.count ?? 0;
     const successful = successResult[0]?.count ?? 0;
     const failed = failureResult[0]?.count ?? 0;
-  
-    const successRate =
-      total > 0 ? Number(((successful / total) * 100).toFixed(2)) : 0;
-  
-    const failureRate =
-      total > 0 ? Number(((failed / total) * 100).toFixed(2)) : 0;
-  
+
+    const successRate = total > 0 ? Number(((successful / total) * 100).toFixed(2)) : 0;
+
+    const failureRate = total > 0 ? Number(((failed / total) * 100).toFixed(2)) : 0;
+
     // 🔥 Prepare chart data (fill missing dates)
-    const trendMap = new Map(
-      trendResult.map((r) => [r.date, Number(r.count)])
-    );
-  
+    const trendMap = new Map(trendResult.map((r) => [r.date, Number(r.count)]));
+
     const labels: string[] = [];
     const data: number[] = [];
-  
+
     for (let i = days; i >= 0; i--) {
       const d = new Date();
       d.setDate(d.getDate() - i);
-  
+
       const formatted = d.toISOString().split('T')[0];
-  
+
       labels.push(formatted);
       data.push(trendMap.get(formatted) ?? 0);
     }
-  
+
     return {
       summary: {
         total,
@@ -186,7 +174,7 @@ export class AuthActivityLogRepository extends BaseRepository {
         successRate,
         failureRate,
       },
-  
+
       trendChart: {
         labels,
         datasets: [
@@ -198,8 +186,6 @@ export class AuthActivityLogRepository extends BaseRepository {
       },
     };
   }
-  
-  
 
   /**
    * Get suspicious logs (high failed attempts)
@@ -303,7 +289,7 @@ export class AuthActivityLogRepository extends BaseRepository {
         .groupBy(authActivityLogs.userId, authActivityLogs.username)
         .orderBy(desc(sql`COUNT(*)`))
         .limit(limit);
-      
+
       console.log('Repository query result:', result);
       return result;
     } catch (error) {
@@ -319,70 +305,63 @@ export class AuthActivityLogRepository extends BaseRepository {
     const fromDate = new Date();
     fromDate.setDate(fromDate.getDate() - days);
 
-    const [
-      totalUsers,
-      returningUsers,
-      avgSessionsResult,
-      avgSessionDurationResult,
-    ] = await Promise.all([
-      // Total unique users
-      this.db
-        .select({
-          count: sql<number>`COUNT(DISTINCT ${authActivityLogs.userId})`,
-        })
-        .from(authActivityLogs)
-        .where(
-          and(
-            gte(authActivityLogs.createdAt, fromDate),
-            eq(authActivityLogs.status, 'success'),
-            sql`${authActivityLogs.userId} IS NOT NULL`,
+    const [totalUsers, returningUsers, avgSessionsResult, avgSessionDurationResult] =
+      await Promise.all([
+        // Total unique users
+        this.db
+          .select({
+            count: sql<number>`COUNT(DISTINCT ${authActivityLogs.userId})`,
+          })
+          .from(authActivityLogs)
+          .where(
+            and(
+              gte(authActivityLogs.createdAt, fromDate),
+              eq(authActivityLogs.status, 'success'),
+              sql`${authActivityLogs.userId} IS NOT NULL`,
+            ),
           ),
-        ),
 
-      // Returning users (users with multiple login days)
-      this.db
-        .select({
-          count: sql<number>`COUNT(DISTINCT user_sessions.userId)`,
-        })
-        .from(
-          sql`(SELECT ${authActivityLogs.userId}, DATE(${authActivityLogs.createdAt}) as login_date
+        // Returning users (users with multiple login days)
+        this.db
+          .select({
+            count: sql<number>`COUNT(DISTINCT user_sessions.userId)`,
+          })
+          .from(
+            sql`(SELECT ${authActivityLogs.userId}, DATE(${authActivityLogs.createdAt}) as login_date
                FROM ${authActivityLogs}
                WHERE ${authActivityLogs.createdAt} >= ${fromDate.toISOString()}
                AND ${authActivityLogs.status} = 'success'
                AND ${authActivityLogs.userId} IS NOT NULL
                GROUP BY ${authActivityLogs.userId}, DATE(${authActivityLogs.createdAt})
                HAVING COUNT(DISTINCT DATE(${authActivityLogs.createdAt})) > 1)` as any,
-        )
-        .as('user_sessions'),
+          )
+          .as('user_sessions'),
 
-      // Average sessions per user
-      this.db
-        .select({
-          avg: sql<number>`AVG(session_count)`,
-        })
-        .from(
-          sql`(SELECT COUNT(*) as session_count
+        // Average sessions per user
+        this.db
+          .select({
+            avg: sql<number>`AVG(session_count)`,
+          })
+          .from(
+            sql`(SELECT COUNT(*) as session_count
                FROM ${authActivityLogs}
                WHERE ${authActivityLogs.createdAt} >= ${fromDate.toISOString()}
                AND ${authActivityLogs.status} = 'success'
                AND ${authActivityLogs.userId} IS NOT NULL
                GROUP BY ${authActivityLogs.userId})` as any,
-        )
-        .as('user_sessions'),
+          )
+          .as('user_sessions'),
 
-      // Average session duration (simplified calculation)
-      this.db
-        .select({
-          avg: sql<number>`AVG(5)`, // Simplified: assume 5 minutes per session
-        })
-        .from(authActivityLogs)
-        .where(
-          and(
-            gte(authActivityLogs.createdAt, fromDate),
-            eq(authActivityLogs.status, 'success'),
+        // Average session duration (simplified calculation)
+        this.db
+          .select({
+            avg: sql<number>`AVG(5)`, // Simplified: assume 5 minutes per session
+          })
+          .from(authActivityLogs)
+          .where(
+            and(gte(authActivityLogs.createdAt, fromDate), eq(authActivityLogs.status, 'success')),
           ),
-        ),
-    ]);
+      ]);
 
     const totalUniqueUsers = totalUsers[0]?.count || 0;
     const returningUsersCount = returningUsers[0]?.count || 0;
@@ -450,7 +429,9 @@ export class AuthActivityLogRepository extends BaseRepository {
         ),
       )
       .groupBy(authActivityLogs.location)
-      .having(sql`SUM(CASE WHEN ${authActivityLogs.status} = 'failure' THEN 1 ELSE 0 END) >= ${threshold}`)
+      .having(
+        sql`SUM(CASE WHEN ${authActivityLogs.status} = 'failure' THEN 1 ELSE 0 END) >= ${threshold}`,
+      )
       .orderBy(desc(sql`SUM(CASE WHEN ${authActivityLogs.status} = 'failure' THEN 1 ELSE 0 END)`));
   }
 
@@ -548,4 +529,3 @@ export class AuthActivityLogRepository extends BaseRepository {
       .orderBy(desc(count()));
   }
 }
-

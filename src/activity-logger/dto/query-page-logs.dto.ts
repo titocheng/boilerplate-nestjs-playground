@@ -42,4 +42,3 @@ export class QueryPageLogsDto {
   @Min(0)
   offset?: number = 0;
 }
-

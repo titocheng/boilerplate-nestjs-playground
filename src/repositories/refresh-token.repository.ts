@@ -43,4 +43,3 @@ export class RefreshTokenRepository extends BaseRepository {
     await this.db.delete(refreshTokens).where(eq(refreshTokens.userId, userId));
   }
 }
-

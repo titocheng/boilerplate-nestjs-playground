@@ -34,13 +34,17 @@ export class ActivityLoggerRetentionService {
       const deletedAuthLogs = await this.activityLoggerService.deleteOldAuthLogs(
         this.authLogRetentionDays,
       );
-      this.logger.log(`Deleted ${deletedAuthLogs} auth logs older than ${this.authLogRetentionDays} days`);
+      this.logger.log(
+        `Deleted ${deletedAuthLogs} auth logs older than ${this.authLogRetentionDays} days`,
+      );
 
       // Clean up page logs
       const deletedPageLogs = await this.activityLoggerService.deleteOldPageLogs(
         this.pageLogRetentionDays,
       );
-      this.logger.log(`Deleted ${deletedPageLogs} page logs older than ${this.pageLogRetentionDays} days`);
+      this.logger.log(
+        `Deleted ${deletedPageLogs} page logs older than ${this.pageLogRetentionDays} days`,
+      );
 
       this.logger.log('Log cleanup completed successfully');
     } catch (error) {
@@ -51,7 +55,10 @@ export class ActivityLoggerRetentionService {
   /**
    * Manual cleanup method (can be called via admin endpoint if needed)
    */
-  async manualCleanup(authLogDays?: number, pageLogDays?: number): Promise<{
+  async manualCleanup(
+    authLogDays?: number,
+    pageLogDays?: number,
+  ): Promise<{
     deletedAuthLogs: number;
     deletedPageLogs: number;
   }> {
@@ -61,7 +68,9 @@ export class ActivityLoggerRetentionService {
     const deletedAuthLogs = await this.activityLoggerService.deleteOldAuthLogs(authDays);
     const deletedPageLogs = await this.activityLoggerService.deleteOldPageLogs(pageDays);
 
-    this.logger.log(`Manual cleanup: Deleted ${deletedAuthLogs} auth logs and ${deletedPageLogs} page logs`);
+    this.logger.log(
+      `Manual cleanup: Deleted ${deletedAuthLogs} auth logs and ${deletedPageLogs} page logs`,
+    );
 
     return {
       deletedAuthLogs,
@@ -69,4 +78,3 @@ export class ActivityLoggerRetentionService {
     };
   }
 }
-

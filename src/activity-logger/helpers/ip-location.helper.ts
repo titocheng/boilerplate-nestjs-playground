@@ -18,14 +18,12 @@ export class IpLocationHelper {
 
     try {
       const geo = geoip.lookup(ip);
-      
+
       if (!geo) {
         return null;
       }
 
-      const location = geo.city 
-        ? `${geo.city}, ${geo.country}` 
-        : geo.country;
+      const location = geo.city ? `${geo.city}, ${geo.country}` : geo.country;
 
       // Add to cache with size limit
       if (this.cache.size >= this.MAX_CACHE_SIZE) {
@@ -33,7 +31,7 @@ export class IpLocationHelper {
         const firstKey = this.cache.keys().next().value;
         this.cache.delete(firstKey);
       }
-      
+
       this.cache.set(ip, location);
       return location;
     } catch (error) {
@@ -49,4 +47,3 @@ export class IpLocationHelper {
     this.cache.clear();
   }
 }
-

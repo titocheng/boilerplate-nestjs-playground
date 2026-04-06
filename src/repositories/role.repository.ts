@@ -1,12 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { eq, and, inArray } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
-import {
-  roles,
-  permissions,
-  roleHasPermissions,
-  modelHasRoles,
-} from '../drizzle/schema';
+import { roles, permissions, roleHasPermissions, modelHasRoles } from '../drizzle/schema';
 import { BaseRepository } from './base.repository';
 
 export interface CreateRoleData {
@@ -268,8 +263,7 @@ export class RoleRepository extends BaseRepository {
     const normalizedName = roleName.toLowerCase();
 
     // Find or create the role
-    let role = await this.findByName(normalizedName, guardName);
-
+    const role = await this.findByName(normalizedName, guardName);
 
     if (!role) {
       throw new Error(`Failed to create or find role: ${roleName}`);
@@ -284,4 +278,3 @@ export class RoleRepository extends BaseRepository {
     return role;
   }
 }
-

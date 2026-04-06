@@ -71,10 +71,7 @@ export class PermissionRepository extends BaseRepository {
    * Find multiple permissions by IDs
    */
   async findByIds(ids: string[]) {
-    return await this.db
-      .select()
-      .from(permissions)
-      .where(inArray(permissions.id, ids));
+    return await this.db.select().from(permissions).where(inArray(permissions.id, ids));
   }
 
   /**
@@ -143,10 +140,7 @@ export class PermissionRepository extends BaseRepository {
       .from(modelHasPermissions)
       .innerJoin(permissions, eq(modelHasPermissions.permissionId, permissions.id))
       .where(
-        and(
-          eq(modelHasPermissions.modelId, modelId),
-          eq(modelHasPermissions.modelType, modelType),
-        ),
+        and(eq(modelHasPermissions.modelId, modelId), eq(modelHasPermissions.modelType, modelType)),
       );
   }
 
@@ -157,10 +151,7 @@ export class PermissionRepository extends BaseRepository {
     await this.db
       .delete(modelHasPermissions)
       .where(
-        and(
-          eq(modelHasPermissions.modelId, modelId),
-          eq(modelHasPermissions.modelType, modelType),
-        ),
+        and(eq(modelHasPermissions.modelId, modelId), eq(modelHasPermissions.modelType, modelType)),
       );
   }
 
@@ -184,4 +175,3 @@ export class PermissionRepository extends BaseRepository {
     return result.length > 0;
   }
 }
-

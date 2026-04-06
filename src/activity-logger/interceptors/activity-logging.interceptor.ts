@@ -67,8 +67,7 @@ export class ActivityLoggingInterceptor implements NestInterceptor {
           userAgent,
           referrer,
           metadata: {
-            responseBody:
-              data
+            responseBody: data,
           },
         });
       }),
@@ -91,4 +90,3 @@ export class ActivityLoggingInterceptor implements NestInterceptor {
     return skipPaths.some((skipPath) => path.includes(skipPath));
   }
 }
-

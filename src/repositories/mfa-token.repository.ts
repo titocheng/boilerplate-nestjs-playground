@@ -49,4 +49,3 @@ export class MfaTokenRepository extends BaseRepository {
     await this.db.delete(mfaTokens).where(eq(mfaTokens.userId, userId));
   }
 }
-

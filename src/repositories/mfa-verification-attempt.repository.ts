@@ -34,4 +34,3 @@ export class MfaVerificationAttemptRepository extends BaseRepository {
       .where(eq(mfaVerificationAttempts.userId, userId));
   }
 }
-
